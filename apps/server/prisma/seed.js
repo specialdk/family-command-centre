@@ -45,13 +45,36 @@ const at = (days, hour, min = 0) => {
   return new Date(utc);
 };
 
-const PEOPLE = [
+/* Which family this deployment is for. The same code runs more than one
+   copy of the app (Rhian's family, and DK and Karolyn's), each with its own
+   Railway service and its own database. FAMILY_PROFILE only decides who is
+   created on the very first run - after that, Settings owns the family.
+   Unset means Rhian's family, so his deployment never needs to know. */
+const PROFILE = (process.env.FAMILY_PROFILE || "oliver").toLowerCase();
+
+const OLIVER_PEOPLE = [
   { name: "Rhian",    initials: "RO", role: "PARENT", colorKey: "rhian",    sortOrder: 1, canSignIn: true },
   { name: "Danielle", initials: "DO", role: "PARENT", colorKey: "danielle", sortOrder: 2, canSignIn: true },
   { name: "Lachie",   initials: "LO", role: "CHILD",  colorKey: "lachie",   sortOrder: 3 },
   { name: "Jack",     initials: "JO", role: "CHILD",  colorKey: "jack",     sortOrder: 4 },
   { name: "Maddie",   initials: "MO", role: "CHILD",  colorKey: "maddie",   sortOrder: 5 }
 ];
+
+/* colorKey is a palette slot, not a name: "rhian" is the blue, "danielle"
+   the pink. Reusing the existing slots means every colour rule in the
+   stylesheet works for this family with no new CSS. */
+const DK_PEOPLE = [
+  { name: "Duane",    initials: "DK", role: "PARENT", colorKey: "rhian",    sortOrder: 1, canSignIn: true },
+  { name: "Karolyn",  initials: "KL", role: "PARENT", colorKey: "danielle", sortOrder: 2, canSignIn: true }
+];
+
+const PROFILES = {
+  oliver: { people: OLIVER_PEOPLE, sayAs: { Rhian: "Ryan", Danielle: "Dan-eel" }, demo: true },
+  dk:     { people: DK_PEOPLE,     sayAs: {},                                    demo: false }
+};
+const FAMILY = PROFILES[PROFILE];
+if (!FAMILY) throw new Error(`Unknown FAMILY_PROFILE "${PROFILE}" - expected one of: ${Object.keys(PROFILES).join(", ")}`);
+const PEOPLE = FAMILY.people;
 
 const LISTS = ["Family", "Home", "School", "Work", "Unallocated"];
 
@@ -60,6 +83,9 @@ async function main() {
      The family now uses this for real: "Clear list" on an empty shopping
      list must not bring the demo groceries back on the next deploy. */
   const firstRun = (await prisma.familyMember.count()) === 0;
+  // Demo events, tasks and groceries name Rhian's children; another family
+  // starts with an empty calendar and task list instead.
+  const demo = firstRun && FAMILY.demo;
 
   // --- people: created once; Settings owns them after that ---------------
   for (const p of PEOPLE) {
@@ -70,7 +96,7 @@ async function main() {
      overwritten: this seed runs on every deploy, and the family can edit
      these on the Family page. Writing them unconditionally would quietly
      undo their corrections the next time anything shipped. */
-  const SAY_AS = { Rhian: "Ryan", Danielle: "Dan-eel" };
+  const SAY_AS = FAMILY.sayAs;
   for (const [name, say] of Object.entries(SAY_AS)) {
     await prisma.familyMember.updateMany({
       where: { name, pronunciation: null },
@@ -89,7 +115,11 @@ async function main() {
   const list = Object.fromEntries(lists.map((l) => [l.name, l.id]));
 
   // --- calendars ---------------------------------------------------------
-  const CALENDARS = [
+  const CALENDARS = PROFILE === "dk" ? [
+    { name: "Family",         memberId: null,          color: "family",   defaultVisibility: "FULL" },
+    { name: "Duane",          memberId: by.Duane,      color: "rhian",    defaultVisibility: "FULL" },
+    { name: "Karolyn",        memberId: by.Karolyn,    color: "danielle", defaultVisibility: "FULL" }
+  ] : [
     { name: "Family",         memberId: null,       color: "family",   defaultVisibility: "FULL" },
     { name: "Rhian",          memberId: by.Rhian,   color: "rhian",    defaultVisibility: "FULL" },
     // Work events sync in but show only as "Busy - Rhian".
@@ -104,7 +134,7 @@ async function main() {
   const cal = Object.fromEntries(cals.map((c) => [c.name, c.id]));
 
   // --- events: only when empty, so real entries are never trampled -------
-  if (firstRun && (await prisma.event.count()) === 0) {
+  if (demo && (await prisma.event.count()) === 0) {
     await prisma.event.createMany({
       data: [
         { calendarId: cal.Family, memberId: by.Lachie, title: "Lachie's match",
@@ -128,7 +158,7 @@ async function main() {
   }
 
   // --- tasks and routines ------------------------------------------------
-  if (firstRun && (await prisma.task.count()) === 0) {
+  if (demo && (await prisma.task.count()) === 0) {
     await prisma.task.createMany({
       data: [
         { title: "Allocate times for Jack's learner-driver practice", listId: list.Family, memberId: by.Rhian },
@@ -156,7 +186,7 @@ async function main() {
   }
 
   // --- shopping ----------------------------------------------------------
-  if (firstRun && (await prisma.shoppingItem.count()) === 0) {
+  if (demo && (await prisma.shoppingItem.count()) === 0) {
     await prisma.shoppingItem.createMany({
       data: [
         { name: "Milk",          quantity: "2 × 2L",      store: "ALDI",   addedById: by.Danielle, position: 1 },

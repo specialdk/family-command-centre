@@ -1,5 +1,6 @@
 import "dotenv/config";
 import crypto from "crypto";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import express from "express";
@@ -521,6 +522,12 @@ app.post("/api/meals", async (req, res) => {
 if (PROD) {
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const webDist = path.resolve(__dirname, "../../web/dist");
+  /* Each copy of the app can carry its own home-screen icon. Files in
+     public/brands/<FAMILY_PROFILE>/ (same names as the defaults) are served
+     ahead of the standard ones; with no such folder, nothing changes. */
+  const brand = (process.env.FAMILY_PROFILE || "").toLowerCase().replace(/[^a-z0-9-]/g, "");
+  const brandDir = brand && path.join(webDist, "brands", brand);
+  if (brandDir && fs.existsSync(brandDir)) app.use(express.static(brandDir));
   app.use(express.static(webDist));
   app.use((req, res, next) => {
     if (req.path.startsWith("/api/")) return next();
