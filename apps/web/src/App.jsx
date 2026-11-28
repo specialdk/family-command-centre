@@ -287,7 +287,7 @@ export default function App() {
   return (
     <div className={`app-shell${phone ? " phone-shell" : ""}${phone && tab === "today" ? " on-home" : ""}`}>
       <aside className="nav-rail">
-        <div className="brand-mark"><span style={{ fontSize: 26 }}>🏡</span></div>
+        <div className="brand-mark"><BrandMark /></div>
         <nav>
           <div className="sortable-nav">
             {nav.map((item) => (
@@ -648,6 +648,16 @@ function ReadBy({ notice, members, viewer }) {
       <em>{all ? "all seen" : `${seen.size}/${members.length}`}</em>
     </span>
   );
+}
+
+/* The logo at the top of the menu. A copy of the app with its own
+   brands/<FAMILY_PROFILE>/brand-mark.png shows that picture; anywhere else
+   the request falls through to index.html, the image fails to load, and the
+   house stays. So Rhian's app is unchanged and needs no setting. */
+function BrandMark() {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span style={{ fontSize: 26 }}>🏡</span>;
+  return <img src="/brand-mark.png" alt="" onError={() => setFailed(true)} />;
 }
 
 const personColour = (m) => {
