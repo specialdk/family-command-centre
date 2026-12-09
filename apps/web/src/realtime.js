@@ -74,6 +74,7 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
   }).then(async (r) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || d.error || "Could not start a conversation.");
+    if (d.place) onEvent?.({ kind: "place", place: d.place });
     return d;
   }).catch((e) => { mic.getTracks().forEach((t) => t.stop()); throw e; });
 
@@ -186,7 +187,12 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
   }
 
   onEvent?.({ kind: "listening" });
-  return { stop, say: (text) => {
+  return { stop, note: (text) => {
+    /* Background the model should know, without making it speak - e.g. where
+       the person is, once the phone has shared it. */
+    send({ type: "conversation.item.create",
+           item: { type: "message", role: "system", content: [{ type: "input_text", text }] } });
+  }, say: (text) => {
     /* Used after a proposal is approved, so Jade knows what happened rather
        than being left mid-sentence waiting on a tap it cannot see. */
     send({ type: "conversation.item.create",

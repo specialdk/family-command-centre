@@ -315,10 +315,11 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       const place = words ? { here: words, parts: { city: city || suburb, region, country: String(a.country_code || "").toUpperCase() || undefined } } : null;
       if (placeCache.size > 500) placeCache.clear();
       placeCache.set(key, { place, until: Date.now() + 60 * 60 * 1000 });
-      return place ? { ...place, home } : (home ? { home } : null);
+      return place ? { ...place, home } : { here: `latitude ${lat.toFixed(3)}, longitude ${lng.toFixed(3)}`, home };
     } catch (e) {
+      /* The street-name lookup failed; the coordinates still say where. */
       console.error("Where-am-I lookup failed:", e?.message || e);
-      return home ? { home } : null;
+      return { here: `latitude ${lat.toFixed(3)}, longitude ${lng.toFixed(3)}`, home };
     }
   }
 
@@ -435,10 +436,11 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       ...(assistantSaid && assistantSaid.toLowerCase() !== assistant.toLowerCase()
         ? [`Your name is spelt ${assistant} but said "${assistantSaid}". Whenever you say your own name aloud, say "${assistantSaid}".`]
         : []),
-      `Today is ${s.today} and the family lives in ${familyTz}.`,
+      `Today is ${s.today}. Times are in the ${familyTz} time zone - that is only the clock, not where anyone is.`,
       ...(place?.here ? [`Right now ${speaker || "the person"} is near ${place.here} (from their phone's location). "Near me", "nearby" and "around here" mean there.`]
         : place?.home ? [`The family's home area is ${place.home}. "Near me" means there unless they say otherwise.`]
-        : []),
+        : ["You do not know where the person is. For anything nearby, ask which suburb or town they are in - never guess a city."]),
+      "If a message later tells you where they are now, use that from then on.",
       "The next fortnight, so you never work out a weekday yourself:",
       nextDays(),
       `The family: ${s.who}.`,
@@ -565,7 +567,8 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
         if (!/web_search|tool|type/i.test(String(e?.message || ""))) throw e;
         r = await ask("web_search_preview");
       }
-      return String(r.output_text || "").trim() || "The search found nothing useful.";
+      const out = String(r.output_text || "").trim() || "The search found nothing useful.";
+      return near ? out : `${out}\n(Their location is not known. If this was about somewhere nearby, ask which suburb or town they are in before suggesting places.)`;
     } catch (e) {
       console.error("Web search failed:", e?.message || e);
       return "The web search did not work just now.";
@@ -901,6 +904,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
 
       res.json({
         reply: said || (proposal ? "Drafted below — tap to approve." : "…"),
+        place: placeWords(place),
         proposal,
         applied,
         /* Only the plain turns are handed back to the browser. Tool calls and
@@ -921,6 +925,14 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
      tampered browser cannot reconfigure the session, give Jade different
      rules, or spend the key on anything else. The secret expires in ten
      minutes and a session is capped at an hour by OpenAI regardless. */
+  /* What the assistant will be told about where the person is - shown on
+     the sheet so a wrong or missing location is visible, and used to update
+     a conversation that started before the phone shared its location. */
+  const placeWords = (p) => ({ here: p?.here || null, home: p?.home || null });
+  router.post("/where", async (req, res) => {
+    res.json(placeWords(await placeFor(req.body?.where)));
+  });
+
   router.post("/realtime/token", async (req, res) => {
     if (!API_KEY) {
       return res.status(503).json({
@@ -971,7 +983,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
           detail: String(data?.error?.message || `HTTP ${r.status}`).slice(0, 200)
         });
       }
-      res.json({ value: data.value, expires_at: data.expires_at, model: REALTIME_MODEL });
+      res.json({ value: data.value, expires_at: data.expires_at, model: REALTIME_MODEL, place: placeWords(place) });
     } catch (e) {
       console.error("Realtime token failed:", e?.message || e);
       res.status(502).json({ error: "Could not start a conversation." });

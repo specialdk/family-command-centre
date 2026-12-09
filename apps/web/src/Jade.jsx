@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { aName } from "./assistant.js";
 import { canListen, canSpeak, listen, primeSpeech, speak, stopSpeaking } from "./voice.js";
 import { canTalk, startConversation } from "./realtime.js";
-import { lastWhere, whereSoon } from "./location.js";
+import { lastWhere, locate, whereSoon } from "./location.js";
 
 /* Jade's sheet, built to the design already in Rhian's stylesheet rather than
    invented: .assistant-sheet, the 76px .listen-orb with its listening pulse,
@@ -88,6 +88,8 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
      which between them made a failure invisible twice over. This line stays
      under the orb until a conversation actually starts. */
   const [liveNote, setLiveNote] = useState("");
+  /* What the assistant has been told about where the person is. */
+  const [place, setPlace] = useState(null);   // { here, home } from the server
   /* Rendering has to know a conversation exists, and a ref does not trigger
      a re-render, so the phase doubles as the flag. */
   const live = phase !== "";
@@ -138,6 +140,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
         idea,
         pronunciations,
         onEvent: (e) => {
+          if (e.kind === "place")     setPlace(e.place);
           if (e.kind === "said")      { setHeard(e.text); setAsked(e.text); }
           if (e.kind === "reply")     { setReply(e.text); setHeard(""); }
           if (e.kind === "proposal")  setProposal(e.proposal);
@@ -165,9 +168,23 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
     }
   };
 
+  /* The first time, the phone's permission prompt is still up when the
+     conversation starts, so it starts without a location. When the phone
+     does share it, tell the conversation, so "near me" works from then on. */
+  const catchUpOnWhere = async () => {
+    if (lastWhere()) return;
+    const got = await locate();
+    if (!got || !liveRef.current) return;
+    try {
+      const p = await api("/api/jade/where", { where: lastWhere() });
+      setPlace(p);
+      if (p?.here) liveRef.current?.note?.(`Update: the person is now near ${p.here} (from their phone's location). Use this for anything nearby.`);
+    } catch { /* keep going without it */ }
+  };
+
   const begin = async () => {
     if (canTalk) {
-      if (await beginTalking()) { setLiveNote(""); return; }
+      if (await beginTalking()) { setLiveNote(""); catchUpOnWhere(); return; }
     } else {
       /* Not even attempted. Worth saying so plainly - a browser that cannot
          open a conversation looks identical to one where it failed. */
@@ -190,6 +207,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
         message, history, speaker: viewer?.name || null, aboutTaskId: about?.id ?? null, idea, where
       });
       setReply(data.reply || "");
+      if (data.place) setPlace(data.place);
       setProposal(data.proposal || null);
       setHistory(data.history || []);
       if (data.applied) {
@@ -290,6 +308,12 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
           </p>
         )}
 
+        <p className="assistant-rule" style={{ margin: "4px auto 0", maxWidth: 420, fontSize: 12 }}>
+          {place?.here ? `📍 Near ${place.here}`
+            : place?.home ? `📍 Location not shared - using home area: ${place.home}`
+            : place ? "📍 Location not shared - allow location for this app in your phone's settings for “near me”"
+            : "📍 Finding where you are…"}
+        </p>
         {liveNote && (
           <p className="assistant-rule" style={{ margin: "6px auto 0", maxWidth: 420, color: "#9a713b" }}>
             One question at a time — {liveNote}
