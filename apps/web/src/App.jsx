@@ -12,7 +12,7 @@ import DesktopHome from "./DesktopHome.jsx";
 import { TonightCard } from "./MealPlan.jsx";
 import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeToggle, JadeOrb } from "./PhoneHome.jsx";
 import SignIn, { PasskeysCard } from "./SignIn.jsx";
-import { canPasskey, passkeyError, passkeySignIn } from "./passkey.js";
+import { canPasskey, hasLocalPasskey, passkeyError, passkeySignIn } from "./passkey.js";
 import { aName, setAssistant, VOICES } from "./assistant.js";
 
 /* Nav mirrors Rhian's prototype. `ready` marks modules the API can serve today;
@@ -302,8 +302,8 @@ export default function App() {
           <span>🏠</span>
           <h1>Family Command Centre</h1>
           <p>Private family access</p>
-          {canPasskey && (
-            <button type="button" onClick={faceLogin} style={{ marginBottom: 14 }}>Sign in with Face ID</button>
+          {canPasskey && hasLocalPasskey() && (
+            <button type="button" onClick={faceLogin} style={{ marginBottom: 14 }}>Sign in with Face ID or fingerprint</button>
           )}
           <label>
             Family password

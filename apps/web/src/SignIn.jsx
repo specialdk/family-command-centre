@@ -64,7 +64,7 @@ export default function SignIn({ api, onDone, onLeave }) {
       <main className="login-page">
         <div className="login-card">
           <span>🙂</span>
-          <h1>Face ID next time?</h1>
+          <h1>Face ID or fingerprint next time?</h1>
           <p>Sign in on this device with Face ID or your fingerprint instead of the PIN. The key stays on this device.</p>
           <button type="button" onClick={setUpFace} disabled={busy}>{busy ? "Setting up…" : "Set it up"}</button>
           {message && <div className="alert">{message}</div>}
@@ -81,12 +81,14 @@ export default function SignIn({ api, onDone, onLeave }) {
         <div className="login-card">
           <span>👋</span>
           <h1>Who's this?</h1>
-          {canPasskey && (
+          {/* Only where this device already has a passkey - otherwise the
+              phone has nothing to offer and the button just fails. */}
+          {canPasskey && hasLocalPasskey() && (
             <button type="button" onClick={withFace} disabled={busy} style={{ marginBottom: 12 }}>
-              {busy ? "Checking…" : "Sign in with Face ID"}
+              {busy ? "Checking…" : "Sign in with Face ID or fingerprint"}
             </button>
           )}
-          <p>{canPasskey ? "Or pick your name and use your PIN" : "Pick your name"}</p>
+          <p>{canPasskey && hasLocalPasskey() ? "Or pick your name and use your PIN" : "Pick your name"}</p>
           <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
             {(people || []).map((m) => (
               <button key={m.id} type="button" onClick={() => { setWho(m); setMessage(""); }}>{m.name}</button>
@@ -142,7 +144,7 @@ export function PasskeysCard({ api }) {
 
   return (
     <section className="agenda-card">
-      <div className="section-title"><h2>Face ID sign-in</h2></div>
+      <div className="section-title"><h2>Face ID / fingerprint sign-in</h2></div>
       <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 14 }}>
         One passkey per device. The key stays on the device; your PIN still works as a backup.
       </p>
