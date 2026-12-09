@@ -54,7 +54,7 @@ function functionCallsIn(msg, names) {
  * onEvent gets {kind, ...} for the UI: "listening", "thinking", "speaking",
  * "said" (what the person said), "reply" (what Jade said), "proposal".
  */
-export async function startConversation({ onEvent, onError, speaker = null, aboutTaskId = null, idea = null, pronunciations = null }) {
+export async function startConversation({ onEvent, onError, speaker = null, aboutTaskId = null, idea = null, pronunciations = null, where = null, getWhere = null }) {
   if (!canTalk) throw new Error("This browser cannot hold a conversation.");
 
   /* The microphone first: if it is refused, nothing else is worth doing, and
@@ -70,7 +70,7 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ speaker, aboutTaskId, idea })
+    body: JSON.stringify({ speaker, aboutTaskId, idea, where })
   }).then(async (r) => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || d.error || "Could not start a conversation.");
@@ -134,7 +134,7 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
           headers: { "Content-Type": "application/json" },
           credentials: "include",
           body: JSON.stringify({
-            name: call.name, arguments: call.arguments, speaker,
+            name: call.name, arguments: call.arguments, speaker, where: getWhere?.() || where,
             transcript: lines.join("\n"), ideaId: idea?.id ?? null
           })
         }).then((r) => r.json());

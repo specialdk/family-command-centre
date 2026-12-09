@@ -56,6 +56,21 @@ const READ_TOOLS = [
         status: { type: "string", enum: ["OPEN", "DONE", "ALL"], description: "Defaults to OPEN" }
       }
     }
+  },
+  {
+    name: "web_search",
+    description:
+      "Search the web for anything outside this family's own app: local businesses and places " +
+      "(a tyre shop, a chemist, a cafe), opening hours, phone numbers, prices, news, weather, " +
+      "sport, how-to questions, facts you are not sure of. Write the query the way a person " +
+      "would type it into Google, including the suburb or town when it is about somewhere nearby.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "What to search for, e.g. \"tyre shop open now Burnside SA\"" }
+      },
+      required: ["query"]
+    }
   }
 ];
 
@@ -273,6 +288,40 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     t.dueAt ? `due ${stamp(t.dueAt, true)}` : null
   ].filter(Boolean).join(", ") || "no time yet";
 
+  /* Where the person is, in words: "Burnside, Adelaide SA". From the phone's
+     GPS when it sent one (reverse-geocoded with OpenStreetMap, cached by the
+     ~100m square, never stored), otherwise the home area from Settings. */
+  const placeCache = new Map();
+  async function placeFor(where) {
+    const lat = Number(where?.lat), lng = Number(where?.lng);
+    const home = (await prisma.familySetting.findUnique({ where: { id: 1 } }).catch(() => null))?.homeArea || null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return home ? { home } : null;
+    }
+    const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+    const hit = placeCache.get(key);
+    if (hit && hit.until > Date.now()) return { ...hit.place, home };
+    try {
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&addressdetails=1&lat=${lat}&lon=${lng}`,
+        { headers: { "User-Agent": "FamilyCommandCentre/1.0 (private family app)", "Accept-Language": "en-AU" },
+          signal: AbortSignal.timeout(3000) }
+      );
+      const a = (await r.json())?.address || {};
+      const suburb = a.suburb || a.neighbourhood || a.village || a.town || a.city_district || null;
+      const city = a.city || a.town || a.municipality || null;
+      const region = a.state || null;
+      const words = [suburb, city && city !== suburb ? city : null, region].filter(Boolean).join(", ");
+      const place = words ? { here: words, parts: { city: city || suburb, region, country: String(a.country_code || "").toUpperCase() || undefined } } : null;
+      if (placeCache.size > 500) placeCache.clear();
+      placeCache.set(key, { place, until: Date.now() + 60 * 60 * 1000 });
+      return place ? { ...place, home } : (home ? { home } : null);
+    } catch (e) {
+      console.error("Where-am-I lookup failed:", e?.message || e);
+      return home ? { home } : null;
+    }
+  }
+
   async function findMember(name) {
     if (!name) return null;
     const all = await prisma.familyMember.findMany();
@@ -359,7 +408,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     return out.join("\n");
   }
 
-  function systemPrompt(s, { spoken = false, speaker = null, about = null, ideaList = null, assistant = "Jade", assistantSaid = null } = {}) {
+  function systemPrompt(s, { spoken = false, speaker = null, about = null, ideaList = null, assistant = "Jade", assistantSaid = null, place = null } = {}) {
     /* Who is in the room. Without this "my game on Saturday" has nothing to
        resolve against, and a task lands on whoever the screen last showed.
        On a personal phone or Rhian's desk this is reliable; on a shared
@@ -387,6 +436,9 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
         ? [`Your name is spelt ${assistant} but said "${assistantSaid}". Whenever you say your own name aloud, say "${assistantSaid}".`]
         : []),
       `Today is ${s.today} and the family lives in ${familyTz}.`,
+      ...(place?.here ? [`Right now ${speaker || "the person"} is near ${place.here} (from their phone's location). "Near me", "nearby" and "around here" mean there.`]
+        : place?.home ? [`The family's home area is ${place.home}. "Near me" means there unless they say otherwise.`]
+        : []),
       "The next fortnight, so you never work out a weekday yourself:",
       nextDays(),
       `The family: ${s.who}.`,
@@ -410,6 +462,10 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       ] : []),
       "",
       "How you work:",
+      "- You are also their everyday assistant, not only the family planner. For anything",
+      "  outside the family's own data - places, businesses, opening hours, prices, news,",
+      "  weather, how-to - call web_search. Never invent a business, address, price or phone",
+      "  number. Give the best one to three options with the suburb, and say if it might be closed.",
       "- Answer from what you have above when it is enough. Use check_calendar or",
       "  list_tasks when you need more than a week, or a specific person's detail.",
       "- complete_task and move_item on the speaker's OWN task happen straight",
@@ -474,7 +530,51 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     ].join("\n");
   }
 
-  async function runTool(name, input) {
+  /* The web, for everything that is not the family's own data. One small
+     model call with OpenAI's web search tool; the result goes back to the
+     assistant as plain text, the same as a calendar lookup. The place, when
+     there is one, is used for that search and nowhere else - not stored,
+     not logged. */
+  async function webSearch(query, place) {
+    if (!client) return "Web search is not available - there is no API key on the server.";
+    const q = String(query || "").trim().slice(0, 300);
+    if (!q) return "Nothing to search for.";
+    const near = place?.here || place?.home || null;
+    const loc = place?.parts ? {
+      type: "approximate",
+      ...(place.parts.city ? { city: place.parts.city } : {}),
+      ...(place.parts.region ? { region: place.parts.region } : {}),
+      ...(place.parts.country ? { country: place.parts.country } : {}),
+      timezone: familyTz
+    } : null;
+    const ask = (type) => client.responses.create({
+      model: MODEL,
+      store: false,
+      tools: [{ type, ...(loc ? { user_location: loc } : {}) }],
+      input:
+        `${q}\n\n` +
+        (near ? `The person asking is near ${near}. ` : "") +
+        `Today is ${todayIn(familyTz)}. Answer briefly with the useful facts only: names, suburb, ` +
+        "opening hours today, phone number where found. At most three options. No links."
+    });
+    try {
+      let r;
+      try { r = await ask("web_search"); }
+      catch (e) {
+        /* Older accounts and models still name it the preview tool. */
+        if (!/web_search|tool|type/i.test(String(e?.message || ""))) throw e;
+        r = await ask("web_search_preview");
+      }
+      return String(r.output_text || "").trim() || "The search found nothing useful.";
+    } catch (e) {
+      console.error("Web search failed:", e?.message || e);
+      return "The web search did not work just now.";
+    }
+  }
+
+  async function runTool(name, input, ctx = {}) {
+    if (name === "web_search") return webSearch(input.query, ctx.place);
+
     if (name === "check_calendar") {
       const member = input.member ? await findMember(input.member) : null;
       if (input.member && !member) return `There is nobody called ${input.member} in this family.`;
@@ -684,7 +784,9 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     try {
       const s = await snapshot();
       const speaker = await findMember(req.body?.speaker);
+      const place = await placeFor(req.body?.where);
       const instructions = systemPrompt(s, {
+        place,
         speaker: speaker?.name || null,
         assistant: speaker?.assistantName || "Jade",
         assistantSaid: speaker?.assistantSaid || null,
@@ -792,7 +894,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
           input.push({
             type: "function_call_output",
             call_id: c.call_id,
-            output: await runTool(c.name, parseArgs(c.arguments))
+            output: await runTool(c.name, parseArgs(c.arguments), { place })
           });
         }
       }
@@ -828,7 +930,9 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     try {
       const s = await snapshot();
       const speaker = await findMember(req.body?.speaker);
+      const place = await placeFor(req.body?.where);
       const instructions = systemPrompt(s, {
+        place,
         spoken: true,
         speaker: speaker?.name || null,
         assistant: speaker?.assistantName || "Jade",
@@ -941,7 +1045,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     if (!READ_NAMES.has(name)) return res.json({ output: `Jade has no tool called ${name}.` });
 
     try {
-      res.json({ output: await runTool(name, args) });
+      res.json({ output: await runTool(name, args, { place: await placeFor(req.body?.where) }) });
     } catch (e) {
       console.error("Jade tool failed:", e?.message || e);
       res.json({ output: "That could not be looked up just now." });

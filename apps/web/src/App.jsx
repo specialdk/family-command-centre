@@ -956,6 +956,12 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMemb
             state={jade === null ? "pending" : jade.connected ? "connected" : "off"}
           />
           <ConnectionRow
+            icon="⌕" name="Web search and location"
+            detail="Everyone's assistant can search the web. For “near me” it uses the phone's location while it's open, or the home area below."
+            state={jade?.connected ? "connected" : "off"}
+          />
+          <HomeArea />
+          <ConnectionRow
             icon="M" name="Microsoft 365"
             detail="Outlook calendar and To Do. Not built yet — it arrives with per-person sign-in."
             state="off"
@@ -970,6 +976,36 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMemb
         </div>
       </section>
     </div>
+  );
+}
+
+/* Where "near me" means when a phone won't share its location. */
+function HomeArea() {
+  const [value, setValue] = useState("");
+  const [saved, setSaved] = useState("");
+  const [state, setState] = useState("");
+  useEffect(() => {
+    api("/api/reminders/settings").then((s) => { setValue(s.homeArea || ""); setSaved(s.homeArea || ""); }).catch(() => {});
+  }, []);
+  const save = async () => {
+    if (value.trim() === saved) return;
+    setState("saving");
+    try {
+      await api("/api/reminders/settings", { method: "PATCH", body: JSON.stringify({ homeArea: value.trim() }) });
+      setSaved(value.trim()); setState("saved"); setTimeout(() => setState(""), 1800);
+    } catch { setState("failed"); }
+  };
+  return (
+    <label className="says-name" style={{ marginTop: 4 }}>
+      <span>Home area</span>
+      <div className="says-name-row">
+        <input value={value} onChange={(e) => setValue(e.target.value)} onBlur={save}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          placeholder="e.g. Burnside, Adelaide SA" maxLength={80} aria-label="Home area" />
+      </div>
+      <small>{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "failed" ? "Didn't save"
+        : "Used for “near me” when a phone isn't sharing its location."}</small>
+    </label>
   );
 }
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { aName } from "./assistant.js";
 import { canListen, canSpeak, listen, primeSpeech, speak, stopSpeaking } from "./voice.js";
 import { canTalk, startConversation } from "./realtime.js";
+import { lastWhere, whereSoon } from "./location.js";
 
 /* Jade's sheet, built to the design already in Rhian's stylesheet rather than
    invented: .assistant-sheet, the 76px .listen-orb with its listening pulse,
@@ -129,7 +130,9 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
   const beginTalking = async () => {
     setError(""); setHeard(""); setDone(""); setPhase("connecting");
     try {
+      const where = await whereSoon(2000);
       liveRef.current = await startConversation({
+        where, getWhere: lastWhere,
         speaker: viewer?.name || null,
         aboutTaskId: about?.id ?? null,
         idea,
@@ -182,8 +185,9 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
     spokenRef.current = spoken;
     setBusy(true); setError(""); setDone(""); setProposal(null); setAsked(message); setHeard("");
     try {
+      const where = await whereSoon(1500);
       const data = await api("/api/jade", {
-        message, history, speaker: viewer?.name || null, aboutTaskId: about?.id ?? null, idea
+        message, history, speaker: viewer?.name || null, aboutTaskId: about?.id ?? null, idea, where
       });
       setReply(data.reply || "");
       setProposal(data.proposal || null);

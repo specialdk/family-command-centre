@@ -324,6 +324,10 @@ export function createReminders({ prisma, push, familyTz }) {
         data[k] = String(b[k]).trim().padStart(5, "0");
       }
     }
+    if (b.homeArea !== undefined) {
+      const v = String(b.homeArea || "").trim().replace(/\s+/g, " ").slice(0, 80);
+      data.homeArea = v || null;
+    }
     await getSettings();
     res.json(await prisma.familySetting.update({ where: { id: 1 }, data }));
   });

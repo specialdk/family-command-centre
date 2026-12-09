@@ -409,6 +409,9 @@ model FamilySetting {
   listFrom         DateTime?
   listTo           DateTime?
   listRecipeIds    Int[]    @default([])
+  /// Where "near me" means when a phone won't share its location, e.g.
+  /// "Burnside, Adelaide SA". Set in Settings.
+  homeArea         String?
   updatedAt        DateTime @updatedAt
 }
 
