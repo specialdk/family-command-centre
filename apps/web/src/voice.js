@@ -112,7 +112,25 @@ const FEMALE_VOICES = [
   "Google US English", "Microsoft Zira", "Microsoft Aria", "Microsoft Jenny"
 ];
 
+/* The same idea for an assistant whose person chose a male voice (Cedar,
+   Ash...), so the fallback does not swap Job for a woman's voice. */
+const MALE_VOICES = [
+  "Lee",                         // macOS / iOS en-AU
+  "Google Australian English Male", "Microsoft James", "Microsoft William",
+  "Daniel", "Oliver", "Arthur", "Google UK English Male", "Microsoft Ryan", "Microsoft George",
+  "Aaron", "Alex", "Fred", "Tom", "Evan", "Nathan",
+  "Microsoft Guy", "Microsoft David", "Microsoft Mark", "Microsoft Andrew"
+];
+
 let chosenVoice = null;
+let wantMale = false;
+
+/* Called with the signed-in person's choice. Only re-picks when it changes. */
+export function setSpeechStyle(male) {
+  if (wantMale === !!male) return;
+  wantMale = !!male;
+  chosenVoice = pickVoice();
+}
 
 export function pickVoice() {
   if (!canSpeak) return null;
@@ -123,12 +141,12 @@ export function pickVoice() {
   const english = voices.filter((v) => /^en\b|^en[-_]/i.test(v.lang || ""));
   const pool = english.length ? english : voices;
 
-  for (const want of FEMALE_VOICES) {
+  for (const want of (wantMale ? MALE_VOICES : FEMALE_VOICES)) {
     const hit = pool.find((v) => (v.name || "").toLowerCase().includes(want.toLowerCase()));
     if (hit) return hit;
   }
   /* Nothing recognised. Some engines put it in the name anyway. */
-  const named = pool.find((v) => /female|woman/i.test(v.name || ""));
+  const named = pool.find((v) => (wantMale ? /\bmale\b|\bman\b/i : /female|woman/i).test(v.name || ""));
   return named || pool.find((v) => /^en[-_]AU/i.test(v.lang || "")) || pool[0] || null;
 }
 

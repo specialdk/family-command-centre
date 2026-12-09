@@ -253,7 +253,7 @@ export default function App() {
     () => data?.members?.find((m) => String(m.id) === String(viewingId)) || null,
     [data, viewingId]
   );
-  setAssistant(viewer?.assistantName);
+  setAssistant(viewer?.assistantName, viewer?.assistantVoice);
   const isParent = viewer?.role === "PARENT";
   // Children always see their own view; only a parent may widen it.
   const everyone = isParent && scope === "everyone";
