@@ -359,7 +359,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     return out.join("\n");
   }
 
-  function systemPrompt(s, { spoken = false, speaker = null, about = null, ideaList = null, assistant = "Jade" } = {}) {
+  function systemPrompt(s, { spoken = false, speaker = null, about = null, ideaList = null, assistant = "Jade", assistantSaid = null } = {}) {
     /* Who is in the room. Without this "my game on Saturday" has nothing to
        resolve against, and a task lands on whoever the screen last showed.
        On a personal phone or Rhian's desk this is reliable; on a shared
@@ -383,6 +383,9 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     ];
     return [
       `You are ${assistant}, the assistant inside a family's command centre app.`,
+      ...(assistantSaid && assistantSaid.toLowerCase() !== assistant.toLowerCase()
+        ? [`Your name is spelt ${assistant} but said "${assistantSaid}". Whenever you say your own name aloud, say "${assistantSaid}".`]
+        : []),
       `Today is ${s.today} and the family lives in ${familyTz}.`,
       "The next fortnight, so you never work out a weekday yourself:",
       nextDays(),
@@ -684,6 +687,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       const instructions = systemPrompt(s, {
         speaker: speaker?.name || null,
         assistant: speaker?.assistantName || "Jade",
+        assistantSaid: speaker?.assistantSaid || null,
         about: (await aboutLine(req.body?.aboutTaskId)) || (ideas ? await ideas.aboutLine(req.body?.idea, speaker) : null),
         ideaList: ideas ? await ideas.listForPrompt(speaker) : null
       });
@@ -828,6 +832,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
         spoken: true,
         speaker: speaker?.name || null,
         assistant: speaker?.assistantName || "Jade",
+        assistantSaid: speaker?.assistantSaid || null,
         about: (await aboutLine(req.body?.aboutTaskId)) || (ideas ? await ideas.aboutLine(req.body?.idea, speaker) : null),
         ideaList: ideas ? await ideas.listForPrompt(speaker) : null
       });

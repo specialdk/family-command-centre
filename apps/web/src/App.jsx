@@ -1076,8 +1076,10 @@ function SaysName({ member, onSave }) {
    Both take effect the next time they start talking to it. */
 function AssistantFields({ member, onSave }) {
   const [name, setName] = useState(member.assistantName || "");
+  const [said, setSaid] = useState(member.assistantSaid || "");
   const [state, setState] = useState("");
   useEffect(() => { setName(member.assistantName || ""); }, [member.assistantName]);
+  useEffect(() => { setSaid(member.assistantSaid || ""); }, [member.assistantSaid]);
 
   const save = async (patch) => {
     setState("saving");
@@ -1107,11 +1109,27 @@ function AssistantFields({ member, onSave }) {
           {VOICES.map((v) => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}
         </select>
       </div>
+      <div className="says-name-row" style={{ marginTop: 6 }}>
+        <input
+          value={said}
+          onChange={(e) => setSaid(e.target.value)}
+          onBlur={() => { if ((member.assistantSaid || "") !== said.trim()) save({ assistantSaid: said.trim() }); }}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          placeholder={`Said aloud as (e.g. ${name.trim() || "Jade"})`}
+          aria-label={`How ${member.name}'s assistant's name is said`}
+          maxLength={40}
+        />
+        {canSpeak && (
+          <button type="button" className="chip-button" onClick={() => { primeSpeech(); speak(said.trim() || name.trim() || "Jade"); }}>
+            Hear it
+          </button>
+        )}
+      </div>
       <small>
         {state === "saving" ? "Saving…"
           : state === "saved" ? "Saved - takes effect next time you talk"
           : state === "failed" ? "Didn't save"
-          : "Name and voice. Try a voice by talking - there's no preview."}
+          : "Name, voice, and how the name is said if the spelling misleads. Hear it uses the phone's voice, not the assistant's."}
       </small>
     </div>
   );

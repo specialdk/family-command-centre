@@ -76,6 +76,9 @@ model FamilyMember {
   /// What this person calls their assistant - Danielle's is Betsy. Null
   /// means Jade.
   assistantName  String?
+  /// How the assistant's name is said, when the spelling misleads - Job is
+  /// said "Jobe". Spoken only; the screen shows assistantName.
+  assistantSaid  String?
   /// The OpenAI voice their assistant speaks with. Null means the server's
   /// default (JADE_VOICE, or marin).
   assistantVoice String?

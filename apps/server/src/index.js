@@ -375,11 +375,15 @@ app.patch("/api/members/:id", async (req, res) => {
   }
   /* A person's assistant is theirs to name and voice; a parent can set it
      for a child. */
-  if (b.assistantName !== undefined || b.assistantVoice !== undefined) {
+  if (b.assistantName !== undefined || b.assistantVoice !== undefined || b.assistantSaid !== undefined) {
     if (!self && !parent) return res.status(403).json({ error: "Only they, or a parent, can change their assistant." });
     if (b.assistantName !== undefined) {
       const n = String(b.assistantName || "").trim().replace(/\s+/g, " ").slice(0, 24);
       data.assistantName = n && n.toLowerCase() !== "jade" ? n : null;
+    }
+    if (b.assistantSaid !== undefined) {
+      const said = String(b.assistantSaid || "").trim().replace(/\s+/g, " ").slice(0, 40);
+      data.assistantSaid = said || null;
     }
     if (b.assistantVoice !== undefined) {
       const v = String(b.assistantVoice || "").trim().toLowerCase();

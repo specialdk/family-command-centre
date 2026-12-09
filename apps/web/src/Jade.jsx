@@ -42,6 +42,17 @@ const DONE_LABEL = {
   add_task: "Added to the list."
 };
 
+/* The assistant's own name, said the way its person set it (Job -> "Jobe").
+   Case-sensitive and whole-word on purpose: "your job tomorrow" must stay
+   "job". Only for the phone's own voice; the live voice is told in its
+   instructions. */
+const sayOwnName = (text, viewer) => {
+  const name = viewer?.assistantName, said = viewer?.assistantSaid;
+  if (!name || !said || !text) return text;
+  const safe = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return String(text).replace(new RegExp(`(^|[^\\p{L}\\p{N}])${safe}(?![\\p{L}\\p{N}])`, "gu"), (_m, before) => before + said);
+};
+
 export default function Jade({ viewer, members = [], about = null, idea = null, onClose, onChanged }) {
   /* name -> how it is said, for the speech engine only. */
   const pronunciations = React.useMemo(
@@ -184,7 +195,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
       }
       /* A proposal is not read out. It is a thing to look at and approve,
          and hearing "shall I send this to everyone" is not consent. */
-      if (spoken && !mute && !data.proposal) speak(data.reply, { pronunciations });
+      if (spoken && !mute && !data.proposal) speak(sayOwnName(data.reply, viewer), { pronunciations });
     } catch (e) {
       setError(e.message);
       setReply("");
