@@ -11,7 +11,8 @@ import Meals, { recallMealsTab } from "./Meals.jsx";
 import DesktopHome from "./DesktopHome.jsx";
 import { TonightCard } from "./MealPlan.jsx";
 import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeToggle, JadeOrb } from "./PhoneHome.jsx";
-import SignIn from "./SignIn.jsx";
+import SignIn, { PasskeysCard } from "./SignIn.jsx";
+import { canPasskey, passkeyError, passkeySignIn } from "./passkey.js";
 import { aName, setAssistant, VOICES } from "./assistant.js";
 
 /* Nav mirrors Rhian's prototype. `ready` marks modules the API can serve today;
@@ -188,6 +189,13 @@ export default function App() {
     } catch (e) { setMessage(e.message); }
   };
 
+  /* A passkey skips the family password as well: it proves both. */
+  const faceLogin = async () => {
+    setMessage("");
+    try { await passkeySignIn(api); await startFrom(await api("/api/session")); }
+    catch (e) { setMessage(passkeyError(e)); }
+  };
+
   const logout = async () => {
     await api("/api/logout", { method: "POST" });
     setSession(false); setData(null); setViewingId(""); setNeedWho(false);
@@ -294,6 +302,9 @@ export default function App() {
           <span>🏠</span>
           <h1>Family Command Centre</h1>
           <p>Private family access</p>
+          {canPasskey && (
+            <button type="button" onClick={faceLogin} style={{ marginBottom: 14 }}>Sign in with Face ID</button>
+          )}
           <label>
             Family password
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
@@ -913,6 +924,7 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMemb
             <AssistantFields member={viewer} onSave={onSaveMember} />
           </section>
         )}
+        <PasskeysCard api={api} />
         <Reminders api={api} members={members} viewer={viewer} />
       </>
     );
@@ -930,6 +942,8 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMemb
         </p>
         <Family members={members} tasks={tasks} viewer={viewer} onSaveSound={onSaveSound} onSaveMember={onSaveMember} />
       </section>
+
+      <PasskeysCard api={api} />
 
       <Reminders api={api} members={members} viewer={viewer} showAll />
 

@@ -14,6 +14,7 @@ import { createIdeas } from "./ideas.js";
 import { createRecipes } from "./recipes.js";
 import { createPlan, createShopping } from "./plan.js";
 import { reduceEvents } from "./visibility.js";
+import { createPasskeys } from "./passkeys.js";
 
 // The server works in the family's time zone, not the host's (Railway is UTC).
 // Recurring events are expanded with local-time date maths, so on UTC a
@@ -31,6 +32,9 @@ const COOKIE_NAME = "family_auth";
 const COOKIE_SECRET = process.env.COOKIE_SECRET || "development-only-secret";
 const APP_PASSWORD = process.env.APP_PASSWORD || "change-me";
 
+/* Railway sits in front as a proxy. Trusting it lets req.hostname be the
+   address the phone actually used, which a passkey is bound to. */
+if (PROD) app.set("trust proxy", true);
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
@@ -147,6 +151,29 @@ const miss = (id) => {
 
 const PERSON_FIELDS = { id: true, name: true, initials: true, colorKey: true, role: true, sortOrder: true };
 
+function setFamilyCookie(res) {
+  const value = "family";
+  res.cookie(COOKIE_NAME, `${value}.${sign(value)}`, {
+    httpOnly: true, secure: PROD, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 30
+  });
+}
+function setWhoCookie(res, id) {
+  const value = `m${id}`;
+  res.cookie(WHO_COOKIE, `${value}.${sign(value)}`, {
+    httpOnly: true, secure: PROD, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 365
+  });
+}
+
+/* A passkey proves both things at once - this is the family's app, and this
+   is the person - so signing in with one sets both cookies and skips the
+   family password. */
+const passkeys = createPasskeys({
+  prisma, sign, secure: PROD,
+  signInAs: (res, id) => { setFamilyCookie(res); setWhoCookie(res, id); }
+});
+app.post("/api/passkey/login/options", passkeys.loginOptions);
+app.post("/api/passkey/login/verify", passkeys.loginVerify);
+
 app.get("/api/session", async (req, res) => {
   const authenticated = validAuth(req);
   const id = authenticated ? whoIs(req) : null;
@@ -161,13 +188,7 @@ app.post("/api/login", (req, res) => {
   const same = a.length === b.length && crypto.timingSafeEqual(a, b);
   if (!same) return res.status(401).json({ error: "Incorrect password" });
 
-  const value = "family";
-  res.cookie(COOKIE_NAME, `${value}.${sign(value)}`, {
-    httpOnly: true,
-    secure: PROD,
-    sameSite: "lax",
-    maxAge: 1000 * 60 * 60 * 24 * 30
-  });
+  setFamilyCookie(res);
   res.json({ ok: true });
 });
 
@@ -209,10 +230,7 @@ app.post("/api/sign-in", async (req, res) => {
     return res.status(401).json({ error: "That PIN isn't right." });
   }
   misses.delete(id);
-  const value = `m${id}`;
-  res.cookie(WHO_COOKIE, `${value}.${sign(value)}`, {
-    httpOnly: true, secure: PROD, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 365
-  });
+  setWhoCookie(res, id);
   res.json({ ok: true, memberId: id, firstTime });
 });
 
@@ -238,6 +256,12 @@ app.use("/api", async (req, res, next) => {
   }
   next();
 });
+
+/* Adding and removing passkeys: only for the person signed in. */
+app.post("/api/passkey/register/options", passkeys.registerOptions);
+app.post("/api/passkey/register/verify", passkeys.registerVerify);
+app.get("/api/passkeys", passkeys.list);
+app.delete("/api/passkeys/:id", passkeys.remove);
 
 app.get("/api/dashboard", async (_req, res) => {
   const [members, calendars, taskLists, allTasks, events, meals, shopping, notifications] = await Promise.all([

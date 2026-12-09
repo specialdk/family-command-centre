@@ -94,6 +94,7 @@ model FamilyMember {
   noticesBy        Notification[]     @relation("NoticeBy")
   noticeReads      NotificationRead[]
   pushSubscriptions PushSubscription[]
+  passkeys          Passkey[]
   reminderLogs      ReminderLog[]
   mealRequests      MealRequest[]
   ideas             Idea[]
@@ -542,4 +543,29 @@ model ProductPref {
   aisle     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// A passkey on one of a person's devices - Face ID, a fingerprint or the
+/// device PIN. The private key never leaves the device; this row holds the
+/// public half, which is all the server needs to check a sign-in. The PIN
+/// stays as the way to set a passkey up on a new phone, and the fallback.
+model Passkey {
+  id           Int          @id @default(autoincrement())
+  memberId     Int
+  member       FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  /// The credential ID, base64url, as the browser reports it.
+  credentialId String       @unique
+  publicKey    Bytes
+  counter      Int          @default(0)
+  /// Comma-separated: internal, hybrid, ...
+  transports   String?
+  /// "iPhone", "Android phone", "Windows PC" - so a person can tell them apart.
+  label        String?
+  /// singleDevice or multiDevice (synced, e.g. iCloud Keychain).
+  deviceType   String?
+  backedUp     Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([memberId])
 }
