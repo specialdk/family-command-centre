@@ -693,6 +693,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       for (let pass = 0; pass < 4; pass++) {
         const reply = await client.responses.create({
           model: MODEL,
+          store: false,
           instructions,
           tools: TOOLS,
           input

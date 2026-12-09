@@ -347,6 +347,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
     try {
       const reply = await client.responses.create({
         model: MODEL,
+        store: false,
         instructions:
           "You keep a family's ideas board tidy. Given an idea's current card and its full history, " +
           "rewrite the card so it covers everything so far. Reply with only JSON: " +
