@@ -35,7 +35,7 @@ export const IDEA_TOOLS = [
         short_line: { type: "string", description: "About fifteen words: what the board shows" },
         summary: { type: "string", description: "Three to five sentences covering everything said" },
         visibility: { type: "string", enum: ["family", "parents", "private"],
-          description: "Only if they say so. private = just them, e.g. a surprise. Default family." }
+          description: "Default private - just them. Only family or parents if they ask to share it with everyone or with the parents." }
       },
       required: ["title", "short_line", "summary"]
     }
@@ -116,6 +116,12 @@ export function visibleTo(idea, member) {
 
 const clip = (s, n) => String(s || "").trim().slice(0, n);
 const VIS = { family: "FAMILY", parents: "PARENTS", private: "PRIVATE" };
+const SHARED_WITH = { FAMILY: "shared with the whole family", PARENTS: "shared with the parents", PRIVATE: "just for them" };
+
+/* A conversation with Jade belongs to the person who had it. Sharing an idea
+   shares the card - title, summary, notes and tasks - never the talk behind
+   it. Only the person's own conversations come back to them or to Jade. */
+const ownTalkOnly = (viewer) => ({ OR: [{ kind: "NOTE" }, { authorId: viewer?.id ?? -1 }] });
 
 export function createIdeas({ prisma, familyTz, openai }) {
   const client = openai || (API_KEY ? new OpenAI({ apiKey: API_KEY }) : null);
@@ -181,7 +187,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
     }
     const i = await prisma.idea.findUnique({
       where: { id: Number(idea.id) },
-      include: { author: true, entries: { orderBy: { createdAt: "desc" }, take: 6, include: { author: true } } }
+      include: { author: true, entries: { where: ownTalkOnly(viewer), orderBy: { createdAt: "desc" }, take: 6, include: { author: true } } }
     });
     if (!i || !visibleTo(i, viewer)) return null;
     const history = i.entries.reverse().map((e) =>
@@ -240,7 +246,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
           title: clip(args.title, 120),
           shortLine: clip(args.short_line, 200),
           summary: clip(args.summary, 2000) || null,
-          visibility: VIS[String(args.visibility || "").toLowerCase()] || "FAMILY",
+          visibility: VIS[String(args.visibility || "").toLowerCase()] || "PRIVATE",
           authorId: speaker.id,
           entries: {
             create: {
@@ -252,7 +258,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
         }
       });
       return {
-        output: `Saved "${idea.title}" to the ideas board. Confirm it in a few words.`,
+        output: `Saved "${idea.title}" to the ideas board, ${SHARED_WITH[idea.visibility]}. Confirm it in a few words, including who can see it.`,
         applied: { kind: "idea", ideaId: idea.id, title: idea.title }
       };
     }
@@ -389,7 +395,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
       where: { id: Number(req.params.id) },
       include: {
         author: true,
-        entries: { orderBy: { createdAt: "desc" }, include: { author: true } },
+        entries: { where: ownTalkOnly(viewer), orderBy: { createdAt: "desc" }, include: { author: true } },
         tasks: { include: { member: true }, orderBy: { createdAt: "asc" } }
       }
     });
