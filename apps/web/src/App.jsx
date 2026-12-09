@@ -10,7 +10,9 @@ import RecipeBook from "./RecipeBook.jsx";
 import Meals, { recallMealsTab } from "./Meals.jsx";
 import DesktopHome from "./DesktopHome.jsx";
 import { TonightCard } from "./MealPlan.jsx";
-import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, WhoSheet, ThisPhone, ScopeToggle, JadeOrb } from "./PhoneHome.jsx";
+import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeToggle, JadeOrb } from "./PhoneHome.jsx";
+import SignIn from "./SignIn.jsx";
+import { aName, setAssistant, VOICES } from "./assistant.js";
 
 /* Nav mirrors Rhian's prototype. `ready` marks modules the API can serve today;
    the rest render an honest placeholder rather than fake data. */
@@ -56,6 +58,9 @@ const api = async (url, options = {}) => {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
+    /* The server no longer knows who this is (signed out elsewhere, or the
+       person was removed): back to "Who's this?". */
+    if (res.status === 401 && body.who) window.dispatchEvent(new Event("fcc-who"));
     throw new Error(body.error || `Request failed (${res.status})`);
   }
   return res.json();
@@ -83,7 +88,9 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [data, setData] = useState(null);
   const [tab, setTab] = useState("today");
-  const [viewingId, setViewingId] = useState(recallViewer);
+  /* The signed-in person, as the server says - not a setting on the phone. */
+  const [viewingId, setViewingId] = useState("");
+  const [needWho, setNeedWho] = useState(false);
   const [scope, setScope] = useState("mine");   // "mine" | "everyone"
   const [composing, setComposing] = useState(false);
   const [history, setHistory]     = useState(null);   // null = closed
@@ -99,8 +106,27 @@ export default function App() {
   const [mealsTab, setMealsTab] = useState(recallMealsTab);   // Plan / Recipes / Shopping, last used
   const openMeals = (sub) => { if (sub) setMealsTab(sub); setTab("meals"); };
   const phone = usePhone();
-  const [askWho, setAskWho] = useState(() => !recallViewer());   // a phone asks once whose it is
-  const setThisPhone = (m) => { setViewingId(String(m.id)); rememberViewer(m.id); setScope("mine"); setAskWho(false); };
+  /* Switching person always goes through the PIN. */
+  const switchPerson = async () => {
+    await api("/api/sign-out", { method: "POST" }).catch(() => {});
+    setData(null); setViewingId(""); setJadeOpen(false); setNeedWho(true);
+  };
+  const signedIn = async (memberId) => {
+    setViewingId(String(memberId)); rememberViewer(memberId); setScope("mine"); setTab("today");
+    setNeedWho(false); await load();
+  };
+  useEffect(() => {
+    const onWho = () => { setData(null); setNeedWho(true); };
+    window.addEventListener("fcc-who", onWho);
+    return () => window.removeEventListener("fcc-who", onWho);
+  }, []);
+  const startFrom = (s) => {
+    setSession(s.authenticated);
+    if (!s.authenticated) return undefined;
+    if (!s.memberId) { setNeedWho(true); return undefined; }
+    setViewingId(String(s.memberId));
+    return load();
+  };
 
   const load = async () => { setData(await api("/api/dashboard")); setIdeasVersion((v) => v + 1); };
 
@@ -125,7 +151,7 @@ export default function App() {
 
   useEffect(() => {
     api("/api/session")
-      .then((s) => { setSession(s.authenticated); if (s.authenticated) return load(); })
+      .then(startFrom)
       .catch(() => setSession(false));
   }, []);
 
@@ -134,7 +160,7 @@ export default function App() {
      app re-reads whenever it comes back into view, and once a minute while
      it is on screen. A hidden tab does nothing. */
   useEffect(() => {
-    if (!session) return undefined;
+    if (!session || needWho) return undefined;
     const refresh = () => { if (document.visibilityState === "visible") load().catch(() => {}); };
     const timer = setInterval(refresh, 60000);
     document.addEventListener("visibilitychange", refresh);
@@ -144,7 +170,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [session]);
+  }, [session, needWho]);
 
   const mutate = async (fn) => {
     setSaving(true);
@@ -158,13 +184,13 @@ export default function App() {
     setMessage("");
     try {
       await api("/api/login", { method: "POST", body: JSON.stringify({ password }) });
-      setSession(true); setPassword(""); await load();
+      setPassword(""); await startFrom(await api("/api/session"));
     } catch (e) { setMessage(e.message); }
   };
 
   const logout = async () => {
     await api("/api/logout", { method: "POST" });
-    setSession(false); setData(null);
+    setSession(false); setData(null); setViewingId(""); setNeedWho(false);
   };
 
   const toggleTask = (t) => mutate(() => api(`/api/tasks/${t.id}`, {
@@ -216,9 +242,10 @@ export default function App() {
   }));
 
   const viewer = useMemo(
-    () => data?.members?.find((m) => String(m.id) === String(viewingId)) || data?.members?.[0],
+    () => data?.members?.find((m) => String(m.id) === String(viewingId)) || null,
     [data, viewingId]
   );
+  setAssistant(viewer?.assistantName);
   const isParent = viewer?.role === "PARENT";
   // Children always see their own view; only a parent may widen it.
   const everyone = isParent && scope === "everyone";
@@ -278,6 +305,8 @@ export default function App() {
     );
   }
 
+  if (needWho) return <SignIn api={api} onDone={signedIn} onLeave={logout} />;
+
   if (!data) return <div className="splash">Loading family dashboard…</div>;
 
   const nav      = NAV.filter((item) => isParent || !item.parentOnly);
@@ -317,7 +346,7 @@ export default function App() {
             </button>
           </div>
         </nav>
-        <button className="avatar-button" onClick={logout} title="Sign out">
+        <button className="avatar-button" onClick={switchPerson} title="Switch person">
           {viewer?.initials || "—"}
         </button>
       </aside>
@@ -331,13 +360,9 @@ export default function App() {
           </div>
           <div className="topbar-actions">
             <div className="profile-picker">
-              <span>Viewing as</span>
-              <select
-                value={viewer?.id ?? ""}
-                onChange={(e) => { setViewingId(e.target.value); rememberViewer(e.target.value); setScope("mine"); }}
-              >
-                {data.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
+              <span>Signed in as</span>
+              <strong style={{ margin: "0 6px" }}>{viewer?.name || "—"}</strong>
+              <button type="button" className="chip-button" onClick={switchPerson}>Switch</button>
             </div>
             {isParent && (
               <div className="view-switch">
@@ -362,10 +387,10 @@ export default function App() {
             <button
               className="voice-button"
               onClick={() => { primeSpeech(); setJadeOpen(true); }}
-              title="Talk to Jade"
+              title={`Talk to ${aName()}`}
             >
               <span className="voice-mark"><i /><i /><i /><i /></span>
-              Talk to Jade
+              Talk to {aName()}
             </button>
             <div className="parent-stack">
               {parents.map((p) => <span key={p.id}>{p.initials?.[0] || "?"}</span>)}
@@ -431,11 +456,15 @@ export default function App() {
           )}
           {tab === "settings" && (
           <Settings
-            members={data.members} tasks={data.tasks} viewer={viewer} onSetViewer={setThisPhone}
+            members={data.members} tasks={data.tasks} viewer={viewer} onSetViewer={switchPerson}
             onSaveSound={async (id, pronunciation) => {
               await api(`/api/members/${id}`, {
                 method: "PATCH", body: JSON.stringify({ pronunciation })
               });
+              await load();
+            }}
+            onSaveMember={async (id, patch) => {
+              await api(`/api/members/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
               await load();
             }}
           />
@@ -455,13 +484,12 @@ export default function App() {
       </div>
 
       {phone && tab !== "today" && !jadeOpen && <JadeBar onTalk={() => { primeSpeech(); setJadeOpen(true); }} />}
-      {phone && askWho && data?.members?.length > 0 && <WhoSheet members={data.members} onPick={setThisPhone} />}
       {moreOpen && (
         <MoreSheet
           items={nav.filter((i) => !i.primary)} current={tab}
           onPick={(k) => { setTab(k); setMoreOpen(false); }}
           onCancel={() => setMoreOpen(false)}
-          onSignOut={logout}
+          onSignOut={switchPerson}
           onReminders={() => { setTab("settings"); setMoreOpen(false); }}
         />
       )}
@@ -847,7 +875,7 @@ function Tasks({ open, done, members, toggle, onOpen }) {
    configuring a household is a sit-down job, and squeezing it onto a phone
    would mean doing it badly in both places. The cog is already hidden below
    700px; this is the other half of that promise. */
-function Settings({ members, tasks, viewer, onSaveSound, onSetViewer }) {
+function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMember }) {
   const [phone, setPhone] = useState(() => {
     try { return window.matchMedia("(max-width: 700px)").matches; } catch { return false; }
   });
@@ -879,6 +907,12 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer }) {
           </p>
         </section>
         <ThisPhone members={members} viewer={viewer} onChange={onSetViewer} />
+        {viewer && (
+          <section className="agenda-card">
+            <div className="section-title"><h2>Your assistant</h2></div>
+            <AssistantFields member={viewer} onSave={onSaveMember} />
+          </section>
+        )}
         <Reminders api={api} members={members} viewer={viewer} />
       </>
     );
@@ -892,9 +926,9 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer }) {
           <span className="count-badge">{members.length}</span>
         </div>
         <p className="connections-intro" style={{ margin: "4px 0 16px", textAlign: "left", maxWidth: "none" }}>
-          Who is in the household, and how each name is said when Jade speaks.
+          Who is in the household, how each name is said aloud, and what each person calls their assistant.
         </p>
-        <Family members={members} tasks={tasks} onSaveSound={onSaveSound} />
+        <Family members={members} tasks={tasks} viewer={viewer} onSaveSound={onSaveSound} onSaveMember={onSaveMember} />
       </section>
 
       <Reminders api={api} members={members} viewer={viewer} showAll />
@@ -914,9 +948,10 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer }) {
           />
         </div>
         <div className="connection-note">
-          <strong>Everyone still shares one password.</strong>
+          <strong>Each person signs in with their own PIN.</strong>
           <p style={{ margin: "5px 0 0", color: "var(--muted)", fontSize: 13 }}>
-            Individual sign-in comes with the Microsoft connection, and replaces it.
+            The family password still opens the app; the PIN says who is holding it. Each
+            person's conversations with their assistant are their own.
           </p>
         </div>
       </section>
@@ -938,7 +973,7 @@ function ConnectionRow({ icon, name, detail, state }) {
   );
 }
 
-function Family({ members, tasks, onSaveSound }) {
+function Family({ members, tasks, viewer, onSaveSound, onSaveMember }) {
   return (
     <div className="today-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
       {members.map((m) => {
@@ -954,6 +989,15 @@ function Family({ members, tasks, onSaveSound }) {
               {mine} open task{mine === 1 ? "" : "s"}
             </p>
             <SaysName member={m} onSave={onSaveSound} />
+            {(viewer?.role === "PARENT" || viewer?.id === m.id) && <AssistantFields member={m} onSave={onSaveMember} />}
+            {viewer?.role === "PARENT" && m.id !== viewer.id && (
+              <button type="button" className="chip-button" style={{ marginTop: 10 }}
+                onClick={() => {
+                  if (window.confirm(`Reset ${m.name}'s PIN? They choose a new one next time they sign in.`)) {
+                    onSaveMember(m.id, { clearPin: true }).catch((e) => window.alert(e.message));
+                  }
+                }}>Reset PIN</button>
+            )}
           </section>
         );
       })}
@@ -1008,9 +1052,54 @@ function SaysName({ member, onSave }) {
         {state === "saving" ? "Saving…"
           : state === "saved" ? "Saved"
           : state === "failed" ? "Didn't save"
-          : "Only used when Jade speaks"}
+          : "Only used when the assistant speaks"}
       </small>
     </label>
+  );
+}
+
+/* What this person calls their assistant, and the voice it speaks with.
+   Both take effect the next time they start talking to it. */
+function AssistantFields({ member, onSave }) {
+  const [name, setName] = useState(member.assistantName || "");
+  const [state, setState] = useState("");
+  useEffect(() => { setName(member.assistantName || ""); }, [member.assistantName]);
+
+  const save = async (patch) => {
+    setState("saving");
+    try { await onSave(member.id, patch); setState("saved"); setTimeout(() => setState(""), 1800); }
+    catch { setState("failed"); }
+  };
+
+  return (
+    <div className="says-name" style={{ marginTop: 12 }}>
+      <span>Assistant</span>
+      <div className="says-name-row">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => { if ((member.assistantName || "") !== name.trim()) save({ assistantName: name.trim() }); }}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          placeholder="Jade"
+          aria-label={`What ${member.name} calls their assistant`}
+          maxLength={24}
+        />
+        <select
+          value={member.assistantVoice || ""}
+          onChange={(e) => save({ assistantVoice: e.target.value })}
+          aria-label={`${member.name}'s assistant voice`}
+        >
+          <option value="">Default voice</option>
+          {VOICES.map((v) => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}
+        </select>
+      </div>
+      <small>
+        {state === "saving" ? "Saving…"
+          : state === "saved" ? "Saved - takes effect next time you talk"
+          : state === "failed" ? "Didn't save"
+          : "Name and voice. Try a voice by talking - there's no preview."}
+      </small>
+    </div>
   );
 }
 

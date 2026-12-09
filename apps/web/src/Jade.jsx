@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { aName } from "./assistant.js";
 import { canListen, canSpeak, listen, primeSpeech, speak, stopSpeaking } from "./voice.js";
 import { canTalk, startConversation } from "./realtime.js";
 
@@ -264,7 +265,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
             {phase === "connecting" ? "Connecting…"
               : phase === "listening" ? "Listening — tap to end"
               : phase === "thinking" ? "Thinking…"
-              : phase === "speaking" ? "Jade is talking — just interrupt"
+              : phase === "speaking" ? `${aName()} is talking — just interrupt`
               : hearing ? "Listening — tap to stop"
               : "Tap the circle and talk"}
           </button>
@@ -291,7 +292,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
           </button>
         )}
 
-        <h2>Jade</h2>
+        <h2>{aName()}</h2>
         {about && (
           <p className="eyebrow" style={{ textAlign: "center", margin: "-4px 0 8px" }}>ABOUT · {about.title}</p>
         )}
@@ -355,7 +356,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
         </form>
 
         <p className="assistant-rule">
-          Jade can look at the calendar and the task list. Your own tasks it ticks off
+          {aName()} can look at the calendar and the task list. Your own tasks it ticks off
           or moves straight away; anything else it drafts for you to approve.
         </p>
       </div>

@@ -188,9 +188,11 @@ const REALTIME_VOICE = process.env.JADE_VOICE || "marin";
 /* Without this the model hears the person but never writes down what they
    said, so a saved idea kept only Jade's half of the conversation. */
 const TRANSCRIBE_MODEL = process.env.JADE_TRANSCRIBE_MODEL || "gpt-4o-mini-transcribe";
-const realtimeAudio = (withTranscript = true) => ({
+/* Each person can give their assistant its own voice (Settings); null falls
+   back to the server default. */
+const realtimeAudio = (withTranscript = true, voice = null) => ({
   ...(withTranscript && TRANSCRIBE_MODEL !== "off" ? { input: { transcription: { model: TRANSCRIBE_MODEL, language: "en" } } } : {}),
-  output: { voice: REALTIME_VOICE }
+  output: { voice: voice || REALTIME_VOICE }
 });
 
 /* `strict: false` on purpose. Strict mode requires every property to be
@@ -357,7 +359,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
     return out.join("\n");
   }
 
-  function systemPrompt(s, { spoken = false, speaker = null, about = null, ideaList = null } = {}) {
+  function systemPrompt(s, { spoken = false, speaker = null, about = null, ideaList = null, assistant = "Jade" } = {}) {
     /* Who is in the room. Without this "my game on Saturday" has nothing to
        resolve against, and a task lands on whoever the screen last showed.
        On a personal phone or Rhian's desk this is reliable; on a shared
@@ -380,7 +382,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
         : [])
     ];
     return [
-      "You are Jade, the assistant inside a family's command centre app.",
+      `You are ${assistant}, the assistant inside a family's command centre app.`,
       `Today is ${s.today} and the family lives in ${familyTz}.`,
       "The next fortnight, so you never work out a weekday yourself:",
       nextDays(),
@@ -681,6 +683,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       const speaker = await findMember(req.body?.speaker);
       const instructions = systemPrompt(s, {
         speaker: speaker?.name || null,
+        assistant: speaker?.assistantName || "Jade",
         about: (await aboutLine(req.body?.aboutTaskId)) || (ideas ? await ideas.aboutLine(req.body?.idea, speaker) : null),
         ideaList: ideas ? await ideas.listForPrompt(speaker) : null
       });
@@ -726,7 +729,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
         if (ideaCall) {
           const soFar = input
             .filter((m) => m && m.role && typeof m.content === "string")
-            .map((m) => `${m.role === "user" ? (speaker?.name || "Them") : "Jade"}: ${m.content}`)
+            .map((m) => `${m.role === "user" ? (speaker?.name || "Them") : (speaker?.assistantName || "Jade")}: ${m.content}`)
             .join("\n");
           const r = await ideas.runTool(ideaCall.name, parseArgs(ideaCall.arguments), {
             speaker, transcript: soFar, aboutIdeaId: req.body?.idea?.id
@@ -824,6 +827,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       const instructions = systemPrompt(s, {
         spoken: true,
         speaker: speaker?.name || null,
+        assistant: speaker?.assistantName || "Jade",
         about: (await aboutLine(req.body?.aboutTaskId)) || (ideas ? await ideas.aboutLine(req.body?.idea, speaker) : null),
         ideaList: ideas ? await ideas.listForPrompt(speaker) : null
       });
@@ -836,7 +840,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
             type: "realtime",
             model: REALTIME_MODEL,
             instructions,
-            audio: realtimeAudio(withTranscript),
+            audio: realtimeAudio(withTranscript, speaker?.assistantVoice),
             tools: REALTIME_TOOLS,
             tool_choice: "auto"
           }

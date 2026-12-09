@@ -18,6 +18,7 @@
    honest way to write against a detail you cannot confirm. */
 
 import { writtenAs } from "./voice.js";
+import { aName } from "./assistant.js";
 
 export const canTalk = typeof window !== "undefined"
   && typeof window.RTCPeerConnection !== "undefined"
@@ -62,7 +63,7 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
-    throw new Error("Jade needs the microphone. Allow it for this site and try again.");
+    throw new Error(`${aName()} needs the microphone. Allow it for this site and try again.`);
   }
 
   const token = await fetch("/api/jade/realtime/token", {
@@ -117,7 +118,7 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
         lines.push(`${speaker || "Them"}: ${saidText.trim()}`);
       } else if (/output_audio_transcript\.done/.test(msg.type || "")) {
         onEvent?.({ kind: "reply", text: saidText.trim() });
-        lines.push(`Jade: ${saidText.trim()}`);
+        lines.push(`${aName()}: ${saidText.trim()}`);
       }
     }
 
@@ -162,7 +163,7 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
   if (!answer.ok) {
     mic.getTracks().forEach((t) => t.stop());
     pc.close();
-    throw new Error("Jade could not connect. Try again in a moment.");
+    throw new Error(`${aName()} could not connect. Try again in a moment.`);
   }
   await pc.setRemoteDescription({ type: "answer", sdp: await answer.text() });
 

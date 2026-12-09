@@ -68,6 +68,17 @@ model FamilyMember {
   /// Microsoft sign-in address. Null for members who do not sign in.
   email     String?    @unique
   canSignIn Boolean    @default(false)
+  /// The person's PIN, hashed (scrypt, "salt:hash"). Never sent to a
+  /// browser - the Prisma client omits it unless a query asks for it. Null
+  /// until the person signs in for the first time and chooses one; a parent
+  /// can clear it if it is forgotten.
+  pinHash   String?
+  /// What this person calls their assistant - Danielle's is Betsy. Null
+  /// means Jade.
+  assistantName  String?
+  /// The OpenAI voice their assistant speaks with. Null means the server's
+  /// default (JADE_VOICE, or marin).
+  assistantVoice String?
   sortOrder Int        @default(0)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt

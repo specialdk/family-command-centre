@@ -20,7 +20,10 @@ import { reduceEvents } from "./visibility.js";
 // 7 am Tuesday in Adelaide would land on Monday.
 process.env.TZ ||= process.env.FAMILY_TIMEZONE || "Australia/Adelaide";
 
-const prisma = new PrismaClient();
+/* pinHash never leaves the server: omitted from every query by default, so a
+   members list or an `include: { author: true }` cannot carry it to a
+   browser by accident. The sign-in route asks for it explicitly. */
+const prisma = new PrismaClient({ omit: { familyMember: { pinHash: true } } });
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const PROD = process.env.NODE_ENV === "production" || !!process.env.RAILWAY_ENVIRONMENT;
@@ -95,8 +98,60 @@ app.get("/api/health", async (_req, res) => {
   res.json(out);
 });
 
-app.get("/api/session", (req, res) => {
-  res.json({ authenticated: validAuth(req) });
+/* ------------------------------------------------------------ who is this --
+   Two steps. The family password keeps strangers out of the app; a person's
+   PIN says which of the family is holding the phone. The server takes who
+   is speaking from the signed cookie, never from what the browser says, so
+   Jade's conversations and private ideas really are each person's own.
+   Typed and spoken Jade both work this way. */
+const WHO_COOKIE = "family_who";
+const VOICES = ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"];
+
+function whoIs(req) {
+  const raw = req.cookies?.[WHO_COOKIE];
+  if (!raw) return null;
+  const [value, signature] = String(raw).split(".");
+  if (!value || !signature || !/^m\d+$/.test(value)) return null;
+  const a = Buffer.from(signature);
+  const b = Buffer.from(sign(value));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return Number(value.slice(1));
+}
+
+const hashPin = (pin) => {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return `${salt}:${crypto.scryptSync(pin, salt, 32).toString("hex")}`;
+};
+const pinMatches = (pin, stored) => {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) return false;
+  const a = Buffer.from(hash, "hex");
+  const b = crypto.scryptSync(pin, salt, 32);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+/* Four digits is a small space, so wrong guesses are slowed: five misses
+   locks that person for five minutes. In memory - a restart clears it, which
+   is fine for a family. */
+const misses = new Map();
+const lockedFor = (id) => {
+  const m = misses.get(id);
+  return m && m.until > Date.now() ? Math.ceil((m.until - Date.now()) / 60000) : 0;
+};
+const miss = (id) => {
+  const m = misses.get(id) || { count: 0, until: 0 };
+  m.count += 1;
+  if (m.count >= 5) { m.count = 0; m.until = Date.now() + 5 * 60 * 1000; }
+  misses.set(id, m);
+};
+
+const PERSON_FIELDS = { id: true, name: true, initials: true, colorKey: true, role: true, sortOrder: true };
+
+app.get("/api/session", async (req, res) => {
+  const authenticated = validAuth(req);
+  const id = authenticated ? whoIs(req) : null;
+  const member = id ? await prisma.familyMember.findUnique({ where: { id }, select: { id: true } }) : null;
+  res.json({ authenticated, memberId: member?.id ?? null });
 });
 
 app.post("/api/login", (req, res) => {
@@ -118,10 +173,71 @@ app.post("/api/login", (req, res) => {
 
 app.post("/api/logout", (_req, res) => {
   res.clearCookie(COOKIE_NAME);
+  res.clearCookie(WHO_COOKIE);
   res.json({ ok: true });
 });
 
 app.use("/api", requireAuth);
+
+/* The sign-in screen: names and colours only, plus whether each person has
+   chosen a PIN yet. */
+app.get("/api/people", async (_req, res) => {
+  const people = await prisma.familyMember.findMany({
+    select: { ...PERSON_FIELDS, pinHash: true },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }]
+  });
+  res.json(people.map(({ pinHash, ...p }) => ({ ...p, hasPin: !!pinHash })));
+});
+
+/* First sign-in sets the person's PIN; after that it has to match. */
+app.post("/api/sign-in", async (req, res) => {
+  const id = Number(req.body?.memberId);
+  const pin = String(req.body?.pin || "").trim();
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "Pick who you are." });
+  if (!/^\d{4,8}$/.test(pin)) return res.status(400).json({ error: "A PIN is 4 to 8 numbers." });
+  const wait = lockedFor(id);
+  if (wait) return res.status(429).json({ error: `Too many tries. Wait ${wait} minute${wait === 1 ? "" : "s"}.` });
+
+  const person = await prisma.familyMember.findUnique({ where: { id }, select: { id: true, name: true, pinHash: true } });
+  if (!person) return res.status(404).json({ error: "Pick who you are." });
+  let firstTime = false;
+  if (!person.pinHash) {
+    await prisma.familyMember.update({ where: { id }, data: { pinHash: hashPin(pin) } });
+    firstTime = true;
+  } else if (!pinMatches(pin, person.pinHash)) {
+    miss(id);
+    return res.status(401).json({ error: "That PIN isn't right." });
+  }
+  misses.delete(id);
+  const value = `m${id}`;
+  res.cookie(WHO_COOKIE, `${value}.${sign(value)}`, {
+    httpOnly: true, secure: PROD, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 365
+  });
+  res.json({ ok: true, memberId: id, firstTime });
+});
+
+app.post("/api/sign-out", (_req, res) => {
+  res.clearCookie(WHO_COOKIE);
+  res.json({ ok: true });
+});
+
+/* Everything past here needs to know who is asking. Where a route reads who
+   is acting - `actorId`, `?viewer=`, Jade's `speaker` - the signed-in person
+   replaces whatever the browser sent, so no screen can act as someone else. */
+app.use("/api", async (req, res, next) => {
+  const id = whoIs(req);
+  const me = id ? await prisma.familyMember.findUnique({ where: { id } }) : null;
+  if (!me) return res.status(401).json({ error: "Who's this?", who: true });
+  req.me = me;
+  if (req.body && typeof req.body === "object" && !Array.isArray(req.body)) {
+    if ("actorId" in req.body) req.body.actorId = me.id;
+    if ("speaker" in req.body) req.body.speaker = me.name;
+  }
+  if (req.query && "viewer" in req.query) {
+    Object.defineProperty(req, "query", { value: { ...req.query, viewer: String(me.id) }, configurable: true, writable: true });
+  }
+  next();
+});
 
 app.get("/api/dashboard", async (_req, res) => {
   const [members, calendars, taskLists, allTasks, events, meals, shopping, notifications] = await Promise.all([
@@ -223,15 +339,38 @@ function describeRecurrence(rule) {
 app.patch("/api/members/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "Unknown member" });
-  const raw = req.body?.pronunciation;
-  if (raw === undefined) return res.status(400).json({ error: "Nothing to change" });
+  const b = req.body || {};
+  const self = req.me.id === id;
+  const parent = req.me.role === "PARENT";
+  const data = {};
 
   // An empty box means "the spelling is fine", which is null, not "".
-  const value = String(raw).trim();
-  const member = await prisma.familyMember.update({
-    where: { id },
-    data: { pronunciation: value ? value.slice(0, 60) : null }
-  });
+  if (b.pronunciation !== undefined) {
+    const value = String(b.pronunciation).trim();
+    data.pronunciation = value ? value.slice(0, 60) : null;
+  }
+  /* A person's assistant is theirs to name and voice; a parent can set it
+     for a child. */
+  if (b.assistantName !== undefined || b.assistantVoice !== undefined) {
+    if (!self && !parent) return res.status(403).json({ error: "Only they, or a parent, can change their assistant." });
+    if (b.assistantName !== undefined) {
+      const n = String(b.assistantName || "").trim().replace(/\s+/g, " ").slice(0, 24);
+      data.assistantName = n && n.toLowerCase() !== "jade" ? n : null;
+    }
+    if (b.assistantVoice !== undefined) {
+      const v = String(b.assistantVoice || "").trim().toLowerCase();
+      if (v && !VOICES.includes(v)) return res.status(400).json({ error: "Unknown voice" });
+      data.assistantVoice = v || null;
+    }
+  }
+  /* Forgotten PIN: a parent clears it and the person chooses a new one next
+     time they sign in. */
+  if (b.clearPin) {
+    if (!parent) return res.status(403).json({ error: "Only a parent can reset a PIN." });
+    data.pinHash = null;
+  }
+  if (!Object.keys(data).length) return res.status(400).json({ error: "Nothing to change" });
+  const member = await prisma.familyMember.update({ where: { id }, data });
   res.json(member);
 });
 
@@ -448,14 +587,14 @@ app.get("/api/notifications", async (req, res) => {
 });
 
 app.post("/api/notifications", async (req, res) => {
-  const { title, body, authorId } = req.body || {};
+  const { title, body } = req.body || {};
   if (!String(title || "").trim()) return res.status(400).json({ error: "Say something" });
   const notice = await prisma.notification.create({
     data: {
       kind: "FAMILY_NOTICE",
       title: String(title).trim(),
       body: body ? String(body).trim() : null,
-      authorId: authorId ? Number(authorId) : null
+      authorId: req.me.id
     },
     include: { author: true, reads: { select: { memberId: true } } }
   });
@@ -464,8 +603,7 @@ app.post("/api/notifications", async (req, res) => {
 
 /// Marks everything currently visible as read for one person.
 app.post("/api/notifications/read", async (req, res) => {
-  const memberId = Number(req.body?.memberId);
-  if (!memberId) return res.status(400).json({ error: "Who is reading?" });
+  const memberId = req.me.id;   // always the signed-in person
   // Specific ids when the client knows what was actually on screen, so a read
   // receipt means "this was shown to them" rather than "they tapped a bell".
   const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : null;

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { aName } from "./assistant.js";
 
 /* The ideas board. Cards show only the title and a line of about fifteen
    words; everything else - the fuller summary, the history of what was said
@@ -52,17 +53,17 @@ export default function Ideas({ api, viewer, members, version, onTalk }) {
       <section className="agenda-card">
         <div className="section-title">
           <h2>Ideas</h2>
-          <button type="button" className="calendar-add-item" onClick={() => onTalk({ mode: "new" })}>🎙 Tell Jade an idea</button>
+          <button type="button" className="calendar-add-item" onClick={() => onTalk({ mode: "new" })}>🎙 Tell {aName()} an idea</button>
         </div>
         <p style={{ color: "var(--muted)", margin: "8px 0 0", fontSize: 14 }}>
-          Talk it out and Jade writes it up. Open a card to add to it, pick it back up, or turn it into tasks.
+          Talk it out and {aName()} writes it up. Open a card to add to it, pick it back up, or turn it into tasks.
         </p>
         {error && <div className="alert" style={{ marginTop: 10 }}>{error}</div>}
       </section>
 
       {ideas === null && <p style={{ color: "var(--muted)" }}>Loading…</p>}
       {ideas && !ideas.length && (
-        <section className="task-card"><p style={{ color: "var(--muted)", margin: 0 }}>No ideas yet. Tap “Tell Jade an idea” and start talking.</p></section>
+        <section className="task-card"><p style={{ color: "var(--muted)", margin: 0 }}>No ideas yet. Tap “Tell {aName()} an idea” and start talking.</p></section>
       )}
 
       {ideas && GROUPS.map((g) => {
@@ -174,11 +175,11 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
 
             <div className="sheet-actions" style={{ marginTop: 14, justifyContent: "flex-start" }}>
               <button type="button" className="calendar-add-item" disabled={busy}
-                onClick={() => onTalk({ id: idea.id, title: idea.title })}>🎙 Continue with Jade</button>
+                onClick={() => onTalk({ id: idea.id, title: idea.title })}>🎙 Continue with {aName()}</button>
             </div>
             {isAuthor && (
               <p className="sheet-note" style={{ marginTop: 6 }}>
-                To turn it into tasks, continue with Jade and ask her to — you'll get the list to approve first.
+                To turn it into tasks, continue with {aName()} and ask — you'll get the list to approve first.
               </p>
             )}
 

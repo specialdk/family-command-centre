@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { aName } from "./assistant.js";
 import { bucket, whenOf } from "./Tasks.jsx";
 import { dayKey } from "./MealPlan.jsx";
 
@@ -135,7 +136,7 @@ export function PhoneTiles({ api, version, openTasks, chores, upcoming, go }) {
 export function JadeBar({ onTalk }) {
   return (
     <button type="button" className="jade-bar" onClick={onTalk}>
-      <span className="voice-mark"><i /><i /><i /><i /></span> Talk to Jade
+      <span className="voice-mark"><i /><i /><i /><i /></span> Talk to {aName()}
     </button>
   );
 }
@@ -159,24 +160,14 @@ export function WhoSheet({ members, onPick }) {
   );
 }
 
-/* Settings on a phone: who this phone belongs to. Once set, only a parent can change it. */
-export function ThisPhone({ members, viewer, onChange }) {
-  const [open, setOpen] = useState(false);
-  const canChange = viewer?.role === "PARENT";
+/* Settings on a phone: who is signed in. Switching person asks for the
+   other person's PIN. */
+export function ThisPhone({ viewer, onChange }) {
   return (
     <section className="agenda-card">
-      <div className="section-title"><h2>This phone</h2></div>
-      <p style={{ margin: "8px 0 0" }}>This phone is <strong>{viewer?.name || "not set"}</strong>'s.</p>
-      {canChange ? (
-        open ? (
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-            {members.map((m) => (
-              <button key={m.id} type="button" className="chip-button" onClick={() => { onChange(m); setOpen(false); }}
-                style={m.id === viewer?.id ? { background: "var(--navy)", color: "#fff" } : undefined}>{m.name}</button>
-            ))}
-          </div>
-        ) : <button type="button" className="chip-button" style={{ marginTop: 10 }} onClick={() => setOpen(true)}>Change</button>
-      ) : <p className="sheet-note" style={{ marginTop: 6 }}>Ask Mum or Dad if this needs changing.</p>}
+      <div className="section-title"><h2>Signed in</h2></div>
+      <p style={{ margin: "8px 0 0" }}>Signed in as <strong>{viewer?.name || "nobody"}</strong>.</p>
+      <button type="button" className="chip-button" style={{ marginTop: 10 }} onClick={() => onChange()}>Switch person</button>
     </section>
   );
 }
@@ -186,9 +177,9 @@ export function ThisPhone({ members, viewer, onChange }) {
 export function JadeOrb({ onTalk }) {
   return (
     <div className="jade-stage">
-      <button type="button" className="jade-orb" onClick={onTalk} aria-label="Talk to Jade">
+      <button type="button" className="jade-orb" onClick={onTalk} aria-label={`Talk to ${aName()}`}>
         <span className="voice-mark"><i /><i /><i /><i /></span>
-        <strong>Talk to Jade</strong>
+        <strong>Talk to {aName()}</strong>
       </button>
     </div>
   );

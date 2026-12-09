@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { aName } from "./assistant.js";
 
 /* What a reminder opens onto. One task, two ways to answer it:
 
@@ -72,7 +73,7 @@ export default function TaskCard({ task, onClose, onDone, onReopen, onEdit, onTa
                     <button type="button" className="chip-button" onClick={() => onEdit(task)} disabled={busy}>Edit</button>
                   )}
                   <button type="button" className="chip-button" onClick={() => onTalk(task)} disabled={busy}>
-                    🎙 Talk to Jade
+                    🎙 Talk to {aName()}
                   </button>
                   <button type="button" className="calendar-add-item" onClick={done} disabled={busy}>
                     {busy ? "Ticking off…" : "✓ Done"}
