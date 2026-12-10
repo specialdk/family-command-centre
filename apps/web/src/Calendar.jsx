@@ -65,6 +65,9 @@ const sameDay    = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime()
 const minutesInto = (d) => { const x = new Date(d); return x.getHours() * 60 + x.getMinutes(); };
 
 const fmt = (d, o) => new Intl.DateTimeFormat("en-AU", o).format(d);
+/* For <input type="date">: the local day as YYYY-MM-DD, and back. */
+const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fromYmd  = (v) => { const [y, m, d] = String(v || "").split("-").map(Number); return y && m && d ? new Date(y, m - 1, d) : null; };
 const hhmm = (d) => fmt(d, { hour: "numeric", minute: "2-digit" });
 
 /* Colour comes from the member's colorKey, which maps to the CSS custom
@@ -191,8 +194,26 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
      lands at 9am, still the person's own; open it to change the time. */
   const dropOnDay = (date) => {
     if (!carrying) return;
+    if (carrying.moving) return moveEvent(carrying, date);
     place(date, 9 * 60, carrying.memberId ?? carrying.member?.id ?? null);
   };
+
+  /* Dragging an event to another day in Week or Month: same time, new day.
+     A repeating one moves the whole series by the same number of days. */
+  const moveEvent = async (e, date) => {
+    setCarrying(null);
+    const from = startOfDay(new Date(e.startsAt));
+    const days = Math.round((startOfDay(date) - from) / DAY);
+    if (!days) return;
+    const s = new Date(e.seriesStartsAt ?? e.startsAt), t = new Date(e.seriesEndsAt ?? e.endsAt);
+    const shift = (d) => { const x = new Date(d); x.setDate(x.getDate() + days); return x.toISOString(); };
+    try {
+      await onUpdate(e.seriesId ?? e.id, { startsAt: shift(s), endsAt: shift(t) });
+      if (e.recurrenceRule) setNotice(`Moved every "${e.title}" by ${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"}.`);
+    } catch (err) { setNotice(err.message); }
+  };
+  /* Only events the viewer can really see; a "Busy" one belongs elsewhere. */
+  const lift = (e) => (!e.isTask && !e.busy) ? setCarrying({ ...e, moving: true }) : null;
 
   const openDraft = (date, startMin = 9 * 60, memberId = viewer?.id ?? null) =>
     setDraft({ date: startOfDay(date), startMin, endMin: startMin + 60, memberId, title: "", location: "",
@@ -286,11 +307,13 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
 
         {view === "month" && <MonthView cursor={cursor} onDay={onDay} onOpen={openEdit}
                                         onPick={(d) => { setCursor(d); setView("day"); }} onAdd={openDraft}
-                                        carrying={phone ? null : carrying} onDropDay={dropOnDay} />}
+                                        carrying={phone ? null : carrying} onDropDay={dropOnDay}
+                                        onLift={phone ? null : lift} onDrop={() => setCarrying(null)} />}
         {view === "week" && phone && <WeekList cursor={cursor} onDay={onDay} onOpen={openEdit} onPick={(d) => { setCursor(d); setView("day"); }} />}
         {view === "week" && !phone && <WeekView  cursor={cursor} onDay={onDay} onAdd={openDraft} onOpen={openEdit}
                                         onPick={(d) => { setCursor(d); setView("day"); }}
-                                        carrying={carrying} onDropDay={dropOnDay} />}
+                                        carrying={carrying} onDropDay={dropOnDay}
+                                        onLift={lift} onDrop={() => setCarrying(null)} />}
         {view === "day"   && (
           <DayView
             cursor={cursor} columns={columns} events={visible}
@@ -357,7 +380,7 @@ function MiniCal({ cursor, onPick, events }) {
 
 /* ------------------------------------------------------------- month view */
 
-function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDropDay = () => {} }) {
+function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDropDay = () => {}, onLift = null, onDrop = () => {} }) {
   const cells = monthMatrix(cursor);
   const today = startOfDay(new Date());
   return (
@@ -383,6 +406,9 @@ function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDr
                   className={`month-calendar-item ${personClass(e.member)} ${e.isTask ? "is-task" : ""} ${e.status === "DONE" ? "is-done" : ""} ${e.plan ? "is-plan" : ""}`}
                   onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}
                   title={e.isTask ? `${e.title} — tap to ` : e.title}
+                  draggable={Boolean(onLift && !e.isTask && !e.busy)}
+                  onDragStart={(ev) => { ev.dataTransfer.effectAllowed = "move"; onLift?.(e); }}
+                  onDragEnd={onDrop}
                 >
                   <span className="month-item-time">{e.allDay ? "all day" : hhmm(new Date(e.startsAt))}</span>
                   <span className="person-dot" />
@@ -403,7 +429,7 @@ function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDr
 
 /* -------------------------------------------------------------- week view */
 
-function WeekView({ cursor, onDay, onAdd, onPick, onOpen, carrying = null, onDropDay = () => {} }) {
+function WeekView({ cursor, onDay, onAdd, onPick, onOpen, carrying = null, onDropDay = () => {}, onLift = null, onDrop = () => {} }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(cursor), i));
   const today = startOfDay(new Date());
   return (
@@ -428,6 +454,9 @@ function WeekView({ cursor, onDay, onAdd, onPick, onOpen, carrying = null, onDro
                 className={`calendar-card ${personClass(e.member)} ${e.isTask ? "task-event" : ""} ${e.recurrenceRule ? "routine" : ""} ${e.status === "DONE" ? "is-done" : ""} ${e.plan ? "is-plan" : ""}`}
                 onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}
                 title={e.isTask ? `${e.title} — tap to ` : e.title}
+                draggable={Boolean(onLift && !e.isTask && !e.busy)}
+                onDragStart={(ev) => { ev.dataTransfer.effectAllowed = "move"; onLift?.(e); }}
+                onDragEnd={onDrop}
               >
                 {e.isTask && <span className="event-kind"><i />{e.status === "DONE" ? "Done" : e.dueOnly ? "Due" : "To do"}</span>}
                 <span className="event-time">{e.allDay ? "All day" : hhmm(new Date(e.startsAt))}</span>
@@ -832,6 +861,12 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
         </div>
 
         <div className="sheet-row">
+          {/* Moving it to another day is just changing this. For a repeating
+              one it moves where the series starts. */}
+          <label>Date
+            <input type="date" required value={ymdLocal(draft.date)}
+                   onChange={(e) => { const d = fromYmd(e.target.value); if (d) set({ date: d }); }} />
+          </label>
           <label>Starts
             <input type="time" disabled={draft.allDay} value={toTime(draft.startMin)}
                    onChange={(e) => set({ startMin: fromTime(e.target.value) })} />
@@ -931,7 +966,9 @@ function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
   const [keep, setKeep]       = useState(() => new Set());
   const [drafting, setDrafting] = useState(false);
 
-  const eventStart = new Date(draft.startsAt ?? draft.date);
+  /* Follows the Date box, so moving the event moves its tasks' due dates too
+     for anything added after the move. */
+  const eventStart = new Date(draft.date.getTime() + (draft.allDay ? 0 : draft.startMin) * 60000);
   /* "A week before" becomes a due date, at 9am, never after the event. */
   const dueFor = (daysBefore) => {
     if (daysBefore == null) return null;
