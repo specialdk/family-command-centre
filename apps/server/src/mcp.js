@@ -156,6 +156,62 @@ WRITE_TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }
 );
+WRITE_TOOLS.push(
+  {
+    name: "delete_task",
+    title: "Delete a task",
+    description:
+      "Delete a task for good - only a parent can. Use complete_task for something that was done; delete " +
+      "is for a task added by mistake or no longer needed. Always read the task back and get a clear yes first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "number", description: "The number shown as [task N] by get_tasks" },
+        title: { type: "string", description: "Only if there is no task_id" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "update_event",
+    title: "Change a calendar event",
+    description:
+      "Change an event on the family calendar: its name, day, start time, length, place or whose it is. " +
+      "Find it with get_schedule first and pass its event_id. Only the fields given change. For a repeating " +
+      "event, a new time or name applies to every time it repeats, and its day cannot be changed here.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        event_id: { type: "number", description: "The number shown as [event N] by get_schedule" },
+        title: { type: "string", description: "Only if there is no event_id - its current name" },
+        new_title: { type: "string" },
+        date: { type: "string", description: "New day, YYYY-MM-DD" },
+        start_time: { type: "string", description: "New start, HH:MM 24 hour; \"all day\" to make it all day" },
+        duration_minutes: { type: "number" },
+        person: { type: "string", description: "First name, or \"family\"" },
+        location: { type: "string", description: "New place, or empty to clear" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "delete_event",
+    title: "Remove a calendar event",
+    description:
+      "Take an event off the family calendar. Find it with get_schedule first and pass its event_id. A " +
+      "repeating event is removed every time it repeats, so pass whole_series: true for those - say so to " +
+      "the person first. Always read it back and get a clear yes first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        event_id: { type: "number", description: "The number shown as [event N] by get_schedule" },
+        title: { type: "string", description: "Only if there is no event_id" },
+        whole_series: { type: "boolean", description: "Required as true for a repeating event" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+  }
+);
 const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS];
 
 export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d) }) {
@@ -172,6 +228,7 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
   const todayStr = () => new Intl.DateTimeFormat("en-CA", { timeZone: familyTz }).format(new Date());
   const dayStart = (ymd) => { const d = new Date(`${ymd}T00:00:00`); return isNaN(d) ? null : d; };
   const fmtDay = (d) => new Intl.DateTimeFormat("en-AU", { timeZone: familyTz, weekday: "long", day: "numeric", month: "long" }).format(new Date(d));
+  const fmt24 = (d) => new Intl.DateTimeFormat("en-GB", { timeZone: familyTz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(d));
   const fmtTime = (d) => new Intl.DateTimeFormat("en-AU", { timeZone: familyTz, hour: "numeric", minute: "2-digit" }).format(new Date(d)).replace(" ", "").toLowerCase();
   const firstName = (s) => String(s || "").trim().split(/\s+/)[0].toLowerCase();
 
@@ -221,7 +278,8 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
       const k = fmtDay(e.startsAt);
       if (!byDay.has(k)) byDay.set(k, []);
       byDay.get(k).push(
-        `- ${e.allDay ? "All day" : `${fmtTime(e.startsAt)}-${fmtTime(e.endsAt)}`}: ${e.title}` +
+        `- ${e.busy ? "" : `[event ${e.seriesId || e.id}] `}${e.allDay ? "All day" : `${fmtTime(e.startsAt)}-${fmtTime(e.endsAt)}`}: ${e.title}` +
+        `${e.recurrenceRule ? " (repeats)" : ""}` +
         ` (${e.member?.name || "Family"})${e.location ? ` at ${e.location}` : ""}`
       );
     }
@@ -448,7 +506,117 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
     return `Changed: ${describe(task)}`;
   }
 
+  async function deleteTask(a, me) {
+    if (me.role !== "PARENT") return "Only a parent can delete a task. It can be ticked off instead.";
+    const found = await findTask(a, { openOnly: false });
+    if (found.error) return found.error;
+    const t = found.task;
+    await prisma.task.delete({ where: { id: t.id } });
+    await prisma.activityLog.create({
+      data: { action: "task.delete", entity: "Task", entityId: t.id, memberId: me.id, detail: { via: "chatgpt", title: t.title } }
+    }).catch(() => {});
+    if (t.memberId && t.memberId !== me.id) {
+      await notify({
+        title: `${t.title} was taken off the list`,
+        body: `${t.member?.name || ""}'s. By ${me.name} through ChatGPT.`,
+        kind: "CHANGE", authorId: me.id, entity: "TASK", entityId: t.id
+      });
+    }
+    return `Deleted: ${t.title} (${t.member?.name || "unallocated"}).`;
+  }
+
+  /* An event someone may change: details visible to everyone (not busy-only
+     or private), by id or a title matching one upcoming event. */
+  const visibleOf = (e) => (e.visibility === "FULL" ? (e.calendar?.defaultVisibility || "FULL") : e.visibility);
+  async function findEvent(a) {
+    if (a.event_id !== undefined && a.event_id !== null && a.event_id !== "") {
+      const e = await prisma.event.findUnique({ where: { id: Number(a.event_id) }, include: WITH_VISIBILITY });
+      if (!e || e.cancelled) return { error: `There is no event ${a.event_id}.` };
+      if (visibleOf(e) !== "FULL") return { error: "That one is private or busy-only, so it can't be changed from here." };
+      return { event: e };
+    }
+    const needle = String(a.title || "").trim().toLowerCase();
+    if (!needle) return { error: "Say which event - its event_id from get_schedule, or its name." };
+    const now = new Date();
+    const pool = (await prisma.event.findMany({
+      where: { cancelled: false, OR: [{ endsAt: { gte: new Date(now.getTime() - DAY) } }, { NOT: { recurrenceRule: null } }] },
+      include: WITH_VISIBILITY, take: 400
+    })).filter((e) => visibleOf(e) === "FULL");
+    const exact = pool.filter((e) => e.title.trim().toLowerCase() === needle);
+    const hits = exact.length ? exact : pool.filter((e) => e.title.toLowerCase().includes(needle));
+    if (hits.length === 1) return { event: hits[0] };
+    if (!hits.length) return { error: `No upcoming event matches "${a.title}".` };
+    return { error: `More than one event matches: ${hits.slice(0, 5).map((e) => `[event ${e.id}] ${e.title} ${fmtDay(e.startsAt)}`).join("; ")}. Which one?` };
+  }
+  const eventLine = (e) =>
+    `[event ${e.id}] ${e.title} - ${fmtDay(e.startsAt)}${e.allDay ? " (all day)" : ` ${fmtTime(e.startsAt)}-${fmtTime(e.endsAt)}`}` +
+    ` (${e.member?.name || "Family"})${e.location ? ` at ${e.location}` : ""}${e.recurrenceRule ? " (repeats)" : ""}`;
+
+  async function updateEvent(a, me) {
+    const found = await findEvent(a);
+    if (found.error) return found.error;
+    const before = found.event;
+    const data = {};
+    if (a.new_title !== undefined && String(a.new_title).trim()) data.title = String(a.new_title).trim().slice(0, 200);
+    if (a.location !== undefined) data.location = String(a.location || "").trim().slice(0, 200) || null;
+    if (a.person !== undefined) {
+      if (/^(family|everyone|all|nobody)$/i.test(String(a.person).trim())) data.memberId = null;
+      else {
+        const m = await findPerson(a.person);
+        if (!m) return `There is nobody called ${a.person} in this family.`;
+        data.memberId = m.id;
+      }
+    }
+    const wantAllDay = /^all ?day$/i.test(String(a.start_time || "").trim());
+    if (a.date !== undefined || a.start_time !== undefined || a.duration_minutes !== undefined) {
+      if (before.recurrenceRule && a.date !== undefined) return "That event repeats, so its day can't be moved from here - change it in the app.";
+      if (a.date !== undefined && !ymd(a.date)) return "date must be YYYY-MM-DD.";
+      if (a.start_time !== undefined && !wantAllDay && !hhmm(a.start_time)) return "start_time must be HH:MM, or \"all day\".";
+      const day = a.date !== undefined ? a.date : new Intl.DateTimeFormat("en-CA", { timeZone: familyTz }).format(before.startsAt);
+      const allDay = wantAllDay ? true : (a.start_time !== undefined ? false : before.allDay);
+      const time = allDay ? "00:00" : (hhmm(a.start_time) || fmt24(before.startsAt));
+      const oldMins = Math.round((before.endsAt - before.startsAt) / 60000);
+      const mins = allDay ? 24 * 60 : Math.max(5, Math.min(24 * 60, Number(a.duration_minutes) || (before.allDay ? 60 : oldMins)));
+      data.startsAt = new Date(`${day}T${time}:00`);
+      data.endsAt = new Date(data.startsAt.getTime() + mins * 60000);
+      data.allDay = allDay;
+    }
+    if (!Object.keys(data).length) return "Nothing to change - say what should be different.";
+    const event = await prisma.event.update({ where: { id: before.id }, data, include: WITH_VISIBILITY });
+    await prisma.activityLog.create({
+      data: { action: "event.update", entity: "Event", entityId: event.id, memberId: me.id, detail: { via: "chatgpt", fields: Object.keys(data) } }
+    }).catch(() => {});
+    await notify({
+      title: data.startsAt ? `${event.title} moved to ${whenLabel(event.startsAt, event.allDay)}` : `${event.title} was changed`,
+      body: `${event.member ? `${event.member.name}'s. ` : ""}By ${me.name} through ChatGPT.`,
+      kind: "CHANGE", authorId: me.id, entity: "EVENT", entityId: event.id
+    });
+    return `Changed: ${eventLine(event)}`;
+  }
+
+  async function deleteEvent(a, me) {
+    const found = await findEvent(a);
+    if (found.error) return found.error;
+    const e = found.event;
+    if (e.recurrenceRule && a.whole_series !== true) {
+      return `${e.title} repeats, so removing it takes away every time it repeats. Check that's what they want, then call again with whole_series: true.`;
+    }
+    await prisma.event.delete({ where: { id: e.id } });
+    await prisma.activityLog.create({
+      data: { action: "event.delete", entity: "Event", entityId: e.id, memberId: me.id, detail: { via: "chatgpt", title: e.title } }
+    }).catch(() => {});
+    await notify({
+      title: `${e.title} was removed from the calendar`,
+      body: `${e.member ? `${e.member.name}'s. ` : ""}By ${me.name} through ChatGPT.`,
+      kind: "CHANGE", authorId: me.id, entity: "EVENT", entityId: e.id
+    });
+    return `Removed: ${e.title} (${fmtDay(e.startsAt)}${e.recurrenceRule ? ", every time it repeats" : ""}).`;
+  }
+
   async function callTool(name, args, me) {
+    if (name === "delete_task") return deleteTask(args, me);
+    if (name === "update_event") return updateEvent(args, me);
+    if (name === "delete_event") return deleteEvent(args, me);
     if (name === "complete_task") return completeTask(args, me);
     if (name === "update_task") return updateTask(args, me);
     if (name === "add_task") return addTask(args, me);
@@ -475,9 +643,10 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
           serverInfo: { name: "family-command-centre", title: "Family Command Centre", version: "0.1.0" },
           instructions:
             `You are connected to the family's own app as ${me.name}. You can see the calendar, tasks ` +
-            "and family, find free time, add tasks and calendar events, and tick off or change tasks " +
-            "(nothing can be deleted, and events cannot be changed yet). Use get_tasks to find a task's " +
-            "number before changing it. Confirm the details with the person before changing anything. " +
+            "and family, find free time, and add, change, tick off and delete tasks and calendar events " +
+            "(deleting tasks is for parents only). Use get_tasks or get_schedule to find an item's number " +
+            "before changing it. Confirm the details with the person before changing anything, and get a " +
+            "clear yes before deleting. " +
             `Dates are in the family's time zone (${familyTz}); today is ${todayStr()}.`
         });
       }
