@@ -1,0 +1,391 @@
+/* The family app as a ChatGPT connector (MCP, read-only, a test).
+
+   ChatGPT calls this over HTTPS with each person's own private link - the
+   link says who is asking, the same way a PIN or fingerprint does in the
+   app. It can read the calendar, the tasks and the family list, and find
+   free time; it cannot change anything. Ideas and conversations are not
+   reachable from here at all.
+
+   The calendar goes through the same visibility rules as everywhere else:
+   a busy-only event is "Busy - Rhian", a private one does not appear. Free
+   time does count private events as busy - that says when someone is
+   unavailable, never what they are doing.
+
+   Minimal Streamable HTTP: JSON-RPC over POST, plain JSON replies, no
+   sessions to keep. Treat a person's link like a password. */
+import { reduceEvents, WITH_VISIBILITY } from "./visibility.js";
+import { expandEvents } from "../../web/src/rrule.js";
+
+const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const DAY = 86400000;
+
+const TOOLS = [
+  {
+    name: "get_schedule",
+    title: "Family calendar",
+    description:
+      "What is on the family calendar between two dates: every person's events and the shared family " +
+      "ones. Use for 'what have I got on today', 'what's on this weekend', 'is Lachie busy Saturday'. " +
+      "Dates are YYYY-MM-DD in the family's own time zone; to defaults to from. At most 31 days.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "First day, YYYY-MM-DD. Defaults to today." },
+        to: { type: "string", description: "Last day, YYYY-MM-DD. Defaults to from." },
+        person: { type: "string", description: "Optional first name to show only that person's events (plus family ones)." }
+      }
+    }
+  },
+  {
+    name: "find_free_time",
+    title: "Find free time",
+    description:
+      "Find times when everyone named has nothing booked - e.g. 'when are Danielle and I both free for " +
+      "two hours this week'. Counts each person's events, including private and work ones, plus shared " +
+      "family events. Only says when people are free, never what the busy times are.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        people: { type: "array", items: { type: "string" }, description: "First names. Defaults to the person asking." },
+        from: { type: "string", description: "First day, YYYY-MM-DD. Defaults to today." },
+        to: { type: "string", description: "Last day, YYYY-MM-DD. Defaults to 7 days from 'from'." },
+        min_minutes: { type: "number", description: "Shortest gap worth listing. Defaults to 60." },
+        day_start: { type: "string", description: "Earliest time to consider, HH:MM. Defaults to 08:00." },
+        day_end: { type: "string", description: "Latest time to consider, HH:MM. Defaults to 21:00." }
+      }
+    }
+  },
+  {
+    name: "get_tasks",
+    title: "Family tasks",
+    description: "The family's open tasks and chores - who has what to do and when it is due. Use for 'what do I need to do', 'what has Jack got on'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        person: { type: "string", description: "Optional first name." },
+        include_done: { type: "boolean", description: "Include tasks already done. Defaults to false." }
+      }
+    }
+  },
+  {
+    name: "get_family",
+    title: "Who's in the family",
+    description: "The family members' names and roles, and which of them is asking.",
+    inputSchema: { type: "object", properties: {} }
+  }
+].map((t) => ({ ...t, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }));
+
+/* Writing, as a test of whether ChatGPT on a personal plan will use them.
+   Adds only - nothing here edits or deletes. Everything added tells the
+   family, the same as when the app's own assistant adds it. */
+const WRITE_TOOLS = [
+  {
+    name: "add_task",
+    title: "Add a task",
+    description: "Add a task or job to the family app, for the person asking or for someone else in the family.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Short, e.g. \"Book the car service\"" },
+        person: { type: "string", description: "Whose task - a first name. Defaults to the person asking." },
+        due_date: { type: "string", description: "Optional YYYY-MM-DD it must be done by" },
+        do_date: { type: "string", description: "Optional YYYY-MM-DD they plan to do it" },
+        do_time: { type: "string", description: "Optional HH:MM, 24 hour" },
+        notes: { type: "string" }
+      },
+      required: ["title"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "add_event",
+    title: "Add to the calendar",
+    description: "Put an event on the family calendar - an appointment, a game, a dinner. Leave start_time out for an all-day item.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        date: { type: "string", description: "YYYY-MM-DD in the family's time zone" },
+        start_time: { type: "string", description: "HH:MM, 24 hour. Omit for all day." },
+        duration_minutes: { type: "number", description: "Defaults to 60" },
+        person: { type: "string", description: "Whose event - a first name. Use \"family\" for everyone. Defaults to the person asking." },
+        location: { type: "string" }
+      },
+      required: ["title", "date"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }
+];
+const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS];
+
+export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d) }) {
+  /* The private link for one person: /mcp/<id>.<signature>. */
+  const keyFor = (id) => `${id}.${sign(`mcp:${id}`).slice(0, 40)}`;
+  async function personFromKey(key) {
+    const [id, sig] = String(key || "").split(".");
+    if (!/^\d+$/.test(id || "") || !sig || keyFor(Number(id)) !== `${id}.${sig}`) return null;
+    return prisma.familyMember.findUnique({ where: { id: Number(id) } });
+  }
+
+  // The server runs in the family's time zone (index.js sets TZ), so local
+  // Date maths is family time.
+  const todayStr = () => new Intl.DateTimeFormat("en-CA", { timeZone: familyTz }).format(new Date());
+  const dayStart = (ymd) => { const d = new Date(`${ymd}T00:00:00`); return isNaN(d) ? null : d; };
+  const fmtDay = (d) => new Intl.DateTimeFormat("en-AU", { timeZone: familyTz, weekday: "long", day: "numeric", month: "long" }).format(new Date(d));
+  const fmtTime = (d) => new Intl.DateTimeFormat("en-AU", { timeZone: familyTz, hour: "numeric", minute: "2-digit" }).format(new Date(d)).replace(" ", "").toLowerCase();
+  const firstName = (s) => String(s || "").trim().split(/\s+/)[0].toLowerCase();
+
+  async function findPerson(name) {
+    if (!name) return null;
+    const all = await prisma.familyMember.findMany();
+    return all.find((m) => firstName(m.name) === firstName(name)) || null;
+  }
+
+  function range(fromArg, toArg, defaultDays, maxDays) {
+    const fromYmd = /^\d{4}-\d{2}-\d{2}$/.test(fromArg || "") ? fromArg : todayStr();
+    const from = dayStart(fromYmd);
+    let to = /^\d{4}-\d{2}-\d{2}$/.test(toArg || "") ? dayStart(toArg) : new Date(from.getTime() + (defaultDays - 1) * DAY);
+    if (!to || to < from) to = from;
+    if (to - from > (maxDays - 1) * DAY) to = new Date(from.getTime() + (maxDays - 1) * DAY);
+    return { from, to: new Date(to.getTime() + DAY - 1) };   // to is the end of that day
+  }
+
+  /* Every event (and recurring occurrence) overlapping [from, to]. */
+  async function eventsIn(from, to) {
+    const rows = await prisma.event.findMany({
+      where: {
+        cancelled: false,
+        OR: [
+          { recurrenceRule: null, startsAt: { lte: to }, endsAt: { gte: from } },
+          { NOT: { recurrenceRule: null }, startsAt: { lte: to } }
+        ]
+      },
+      include: WITH_VISIBILITY,
+      orderBy: { startsAt: "asc" },
+      take: 500
+    });
+    return expandEvents(rows, from, to)
+      .filter((e) => new Date(e.startsAt) <= to && new Date(e.endsAt) >= from)
+      .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+  }
+
+  async function getSchedule({ from: f, to: t, person }) {
+    const who = person ? await findPerson(person) : null;
+    if (person && !who) return `There is nobody called ${person} in this family.`;
+    const { from, to } = range(f, t, 1, 31);
+    let events = reduceEvents(await eventsIn(from, to));
+    if (who) events = events.filter((e) => !e.memberId || e.memberId === who.id);
+    if (!events.length) return `Nothing on${who ? ` for ${who.name}` : ""} from ${fmtDay(from)} to ${fmtDay(to)}.`;
+    const byDay = new Map();
+    for (const e of events) {
+      const k = fmtDay(e.startsAt);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(
+        `- ${e.allDay ? "All day" : `${fmtTime(e.startsAt)}-${fmtTime(e.endsAt)}`}: ${e.title}` +
+        ` (${e.member?.name || "Family"})${e.location ? ` at ${e.location}` : ""}`
+      );
+    }
+    return [...byDay].map(([day, lines]) => `${day}\n${lines.join("\n")}`).join("\n\n");
+  }
+
+  async function findFreeTime({ people, from: f, to: t, min_minutes, day_start, day_end }, me) {
+    const names = Array.isArray(people) && people.length ? people : [me.name];
+    const who = [];
+    for (const n of names) {
+      const m = await findPerson(n);
+      if (!m) return `There is nobody called ${n} in this family.`;
+      who.push(m);
+    }
+    const ids = new Set(who.map((m) => m.id));
+    const { from, to } = range(f, t, 7, 31);
+    const minMs = Math.max(15, Number(min_minutes) || 60) * 60000;
+    const hm = (s, d) => (/^\d{1,2}:\d{2}$/.test(s || "") ? s : d).split(":").map(Number);
+    const [sh, sm] = hm(day_start, "08:00"), [eh, em] = hm(day_end, "21:00");
+
+    // Busy blocks: these people's events and family-wide ones, private included.
+    const busy = (await eventsIn(from, to))
+      .filter((e) => !e.memberId || ids.has(e.memberId))
+      .map((e) => [new Date(e.startsAt).getTime(), new Date(e.endsAt).getTime(), e.allDay]);
+
+    const out = [];
+    for (let d = new Date(from); d <= to; d = new Date(d.getTime() + DAY)) {
+      const s = new Date(d); s.setHours(sh, sm, 0, 0);
+      const e = new Date(d); e.setHours(eh, em, 0, 0);
+      const dayFrom = new Date(d); dayFrom.setHours(0, 0, 0, 0);
+      const dayTo = new Date(dayFrom.getTime() + DAY);
+      const blocks = busy
+        .filter(([b0, b1]) => b0 < dayTo.getTime() && b1 > dayFrom.getTime())
+        .map(([b0, b1, allDay]) => (allDay ? [dayFrom.getTime(), dayTo.getTime()] : [b0, b1]))
+        .sort((a, b) => a[0] - b[0]);
+      let cursor = Math.max(s.getTime(), Date.now());   // nothing in the past
+      const gaps = [];
+      for (const [b0, b1] of blocks) {
+        if (b0 > cursor && b0 - cursor >= minMs) gaps.push([cursor, Math.min(b0, e.getTime())]);
+        cursor = Math.max(cursor, b1);
+        if (cursor >= e.getTime()) break;
+      }
+      if (e.getTime() - cursor >= minMs) gaps.push([cursor, e.getTime()]);
+      const good = gaps.filter(([a, b]) => b - a >= minMs);
+      if (good.length) out.push(`${fmtDay(d)}: ${good.map(([a, b]) => `${fmtTime(a)}-${fmtTime(b)}`).join(", ")}`);
+    }
+    const label = who.map((m) => m.name).join(" and ");
+    return out.length
+      ? `Times ${label} ${who.length === 2 ? "are both" : who.length > 2 ? "are all" : "is"} free (at least ${Math.round(minMs / 60000)} minutes, ${day_start || "08:00"}-${day_end || "21:00"}):\n${out.join("\n")}`
+      : `No free gap of ${Math.round(minMs / 60000)} minutes for ${label} between ${fmtDay(from)} and ${fmtDay(to)}.`;
+  }
+
+  async function getTasks({ person, include_done }) {
+    const who = person ? await findPerson(person) : null;
+    if (person && !who) return `There is nobody called ${person} in this family.`;
+    const tasks = await prisma.task.findMany({
+      where: { ...(include_done ? {} : { status: "OPEN" }), ...(who ? { memberId: who.id } : {}) },
+      include: { member: true },
+      orderBy: [{ status: "asc" }, { dueAt: "asc" }],
+      take: 80
+    });
+    if (!tasks.length) return `No ${include_done ? "" : "open "}tasks${who ? ` for ${who.name}` : ""}.`;
+    return tasks.map((t) =>
+      `- ${t.status === "DONE" ? "[done] " : ""}${t.title} (${t.member?.name || "unallocated"})` +
+      `${t.dueAt ? ` - due ${fmtDay(t.dueAt)}` : t.scheduledFor ? ` - ${fmtDay(t.scheduledFor)} ${fmtTime(t.scheduledFor)}` : ""}`
+    ).join("\n");
+  }
+
+  async function getFamily(me) {
+    const all = await prisma.familyMember.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
+    return `Asking: ${me.name}. Today is ${fmtDay(new Date())} (${familyTz}).\n` +
+      all.map((m) => `- ${m.name}${m.role === "PARENT" ? " (parent)" : ""}`).join("\n");
+  }
+
+  const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) ? String(s) : null;
+  const hhmm = (s) => /^\d{1,2}:\d{2}$/.test(String(s || "")) ? String(s).padStart(5, "0") : null;
+  async function whose(name, me) {
+    if (!name) return me;
+    if (/^(family|everyone|all|us)$/i.test(String(name).trim())) return null;
+    return (await findPerson(name)) || false;
+  }
+
+  async function addTask(a, me) {
+    const title = String(a.title || "").trim().slice(0, 200);
+    if (!title) return "A task needs a title.";
+    const member = await whose(a.person, me);
+    if (member === false) return `There is nobody called ${a.person} in this family.`;
+    const list = await prisma.taskList.findFirst({ where: { name: "Unallocated" } });
+    const due = ymd(a.due_date), doOn = ymd(a.do_date);
+    const task = await prisma.task.create({
+      data: {
+        title,
+        notes: a.notes ? String(a.notes).slice(0, 2000) : null,
+        listId: list?.id ?? null,
+        memberId: member?.id ?? null,
+        dueAt: due ? new Date(`${due}T09:00:00`) : null,
+        scheduledFor: doOn ? new Date(`${doOn}T${hhmm(a.do_time) || "09:00"}:00`) : null
+      }
+    });
+    await notify({
+      title: `${task.title} was added to the list`,
+      body: `${member ? `For ${member.name}. ` : ""}Added by ${me.name} through ChatGPT.`,
+      kind: "CHANGE", authorId: me.id, entity: "TASK", entityId: task.id
+    });
+    return `Added "${task.title}"${member ? ` for ${member.name}` : ""}` +
+      `${due ? `, due ${fmtDay(task.dueAt)}` : ""}${doOn ? `, planned ${fmtDay(task.scheduledFor)}` : ""}. The family has been told.`;
+  }
+
+  async function addEvent(a, me) {
+    const title = String(a.title || "").trim().slice(0, 200);
+    const date = ymd(a.date);
+    if (!title || !date) return "An event needs a title and a date (YYYY-MM-DD).";
+    const member = await whose(a.person, me);
+    if (member === false) return `There is nobody called ${a.person} in this family.`;
+    const time = hhmm(a.start_time);
+    const allDay = !time;
+    const startsAt = new Date(`${date}T${time || "00:00"}:00`);
+    const minutes = allDay ? 24 * 60 : Math.max(5, Math.min(24 * 60, Number(a.duration_minutes) || 60));
+    const calendar =
+      (member && await prisma.calendar.findFirst({ where: { memberId: member.id, defaultVisibility: "FULL" }, orderBy: { id: "asc" } })) ||
+      await prisma.calendar.findFirst({ where: { memberId: null }, orderBy: { id: "asc" } });
+    if (!calendar) return "There is no family calendar to put it on.";
+    const event = await prisma.event.create({
+      data: {
+        title, startsAt, endsAt: new Date(startsAt.getTime() + minutes * 60000), allDay,
+        location: a.location ? String(a.location).slice(0, 200) : null,
+        memberId: member?.id ?? null, calendarId: calendar.id, timeZone: familyTz
+      }
+    });
+    await notify({
+      title: `${event.title} is on for ${whenLabel(event.startsAt, event.allDay)}`,
+      body: `${member ? `${member.name}'s. ` : ""}Added by ${me.name} through ChatGPT.`,
+      kind: "CHANGE", authorId: me.id, entity: "EVENT", entityId: event.id
+    });
+    return `Added "${event.title}" on ${fmtDay(event.startsAt)}${allDay ? " (all day)" : ` at ${fmtTime(event.startsAt)}`}` +
+      `${member ? ` for ${member.name}` : " for the family"}. The family has been told.`;
+  }
+
+  async function callTool(name, args, me) {
+    if (name === "add_task") return addTask(args, me);
+    if (name === "add_event") return addEvent(args, me);
+    if (name === "get_schedule") return getSchedule(args);
+    if (name === "find_free_time") return findFreeTime(args, me);
+    if (name === "get_tasks") return getTasks(args);
+    if (name === "get_family") return getFamily(me);
+    return null;
+  }
+
+  async function handle(msg, me) {
+    const reply = (result) => ({ jsonrpc: "2.0", id: msg.id, result });
+    const fail = (code, message) => ({ jsonrpc: "2.0", id: msg.id ?? null, error: { code, message } });
+    if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") return fail(-32600, "Invalid request");
+    if (msg.id === undefined) return null;   // a notification: nothing to say back
+
+    switch (msg.method) {
+      case "initialize": {
+        const asked = msg.params?.protocolVersion;
+        return reply({
+          protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: "family-command-centre", title: "Family Command Centre", version: "0.1.0" },
+          instructions:
+            `You are connected to the family's own app as ${me.name}. You can see the calendar, tasks ` +
+            "and family, find free time, and add tasks and calendar events (adding only - not editing or " +
+            "deleting). Confirm the details with the person before adding anything. " +
+            `Dates are in the family's time zone (${familyTz}); today is ${todayStr()}.`
+        });
+      }
+      case "ping": return reply({});
+      case "tools/list": return reply({ tools: ALL_TOOLS });
+      case "tools/call": {
+        const name = msg.params?.name;
+        const args = msg.params?.arguments || {};
+        console.log(JSON.stringify({ event: "mcp.tool", member: me.name, name }));
+        try {
+          const text = await callTool(name, args, me);
+          if (text === null) return fail(-32602, `Unknown tool: ${name}`);
+          return reply({ content: [{ type: "text", text }] });
+        } catch (e) {
+          console.error("MCP tool failed:", e?.message || e);
+          return reply({ content: [{ type: "text", text: "That could not be looked up just now." }], isError: true });
+        }
+      }
+      default: return fail(-32601, `Method not found: ${msg.method}`);
+    }
+  }
+
+  async function route(req, res) {
+    const me = await personFromKey(req.params.key);
+    if (!me) return res.status(404).json({ error: "Not found" });
+    if (req.method !== "POST") return res.status(405).set("Allow", "POST").json({ error: "POST only" });
+    const body = req.body;
+    if (Array.isArray(body)) {
+      const out = (await Promise.all(body.map((m) => handle(m, me)))).filter(Boolean);
+      return out.length ? res.json(out) : res.status(202).end();
+    }
+    const out = await handle(body, me);
+    return out ? res.json(out) : res.status(202).end();
+  }
+
+  /* For Settings: the signed-in person's own link. */
+  function link(req, res) {
+    res.json({ url: `${req.protocol}://${req.get("host")}/mcp/${keyFor(req.me.id)}` });
+  }
+
+  return { route, link };
+}

@@ -15,6 +15,7 @@ import { createRecipes } from "./recipes.js";
 import { createPlan, createShopping } from "./plan.js";
 import { reduceEvents } from "./visibility.js";
 import { createPasskeys } from "./passkeys.js";
+import { createMcp } from "./mcp.js";
 
 // The server works in the family's time zone, not the host's (Railway is UTC).
 // Recurring events are expanded with local-time date maths, so on UTC a
@@ -261,6 +262,9 @@ app.use("/api", async (req, res, next) => {
 app.post("/api/passkey/register/options", passkeys.registerOptions);
 app.post("/api/passkey/register/verify", passkeys.registerVerify);
 app.get("/api/passkeys", passkeys.list);
+
+/* ChatGPT connector (read-only test): each person's private link. */
+app.get("/api/mcp-link", (req, res) => mcp.link(req, res));
 app.delete("/api/passkeys/:id", passkeys.remove);
 
 app.get("/api/dashboard", async (_req, res) => {
@@ -401,6 +405,11 @@ app.patch("/api/members/:id", async (req, res) => {
   const member = await prisma.familyMember.update({ where: { id }, data });
   res.json(member);
 });
+
+/* The family app as a ChatGPT connector (test), reached by each person's
+   private link. Outside /api, so it needs no cookie - the link is the key. */
+const mcp = createMcp({ prisma, sign, familyTz: FAMILY_TZ, notify, whenLabel });
+app.all("/mcp/:key", mcp.route);
 
 const ideas = createIdeas({ prisma, familyTz: FAMILY_TZ });
 app.use("/api/ideas", ideas.router);

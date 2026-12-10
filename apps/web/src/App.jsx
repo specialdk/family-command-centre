@@ -925,6 +925,7 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMemb
           </section>
         )}
         <PasskeysCard api={api} />
+        <ChatGptCard />
         <Reminders api={api} members={members} viewer={viewer} />
       </>
     );
@@ -944,6 +945,7 @@ function Settings({ members, tasks, viewer, onSaveSound, onSetViewer, onSaveMemb
       </section>
 
       <PasskeysCard api={api} />
+      <ChatGptCard />
 
       <Reminders api={api} members={members} viewer={viewer} showAll />
 
@@ -1006,6 +1008,40 @@ function HomeArea() {
       <small>{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "failed" ? "Didn't save"
         : "Used for “near me” when a phone isn't sharing its location."}</small>
     </label>
+  );
+}
+
+/* Each person's private link for adding the family app to their own
+   ChatGPT. Read-only for now - a test of whether ChatGPT (and its voice
+   mode) will use it. */
+function ChatGptCard() {
+  const [url, setUrl] = useState("");
+  const [shown, setShown] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => { api("/api/mcp-link").then((r) => setUrl(r.url)).catch(() => {}); }, []);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); setNote("Copied."); }
+    catch { setShown(true); setNote("Couldn't copy - select the link and copy it."); }
+  };
+  return (
+    <section className="agenda-card">
+      <div className="section-title"><h2>ChatGPT (test)</h2></div>
+      <p style={{ margin: "8px 0 0", color: "var(--muted)", fontSize: 14 }}>
+        Lets your own ChatGPT read the family calendar and tasks, find free time, and add tasks and
+        events (it can't edit or delete). This link is yours alone: treat it like a password.
+      </p>
+      <ol style={{ margin: "8px 0 0 18px", padding: 0, fontSize: 14 }}>
+        <li>On a computer, open ChatGPT → Settings → Apps (or Plugins) → add a custom MCP server.</li>
+        <li>Paste the link below; authentication: none.</li>
+        <li>Ask it “what's on today?” or “when are we both free for two hours this week?”</li>
+      </ol>
+      {shown && url && <p style={{ wordBreak: "break-all", fontSize: 12, margin: "8px 0 0" }}>{url}</p>}
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <button type="button" className="chip-button" onClick={copy} disabled={!url}>Copy my link</button>
+        <button type="button" className="chip-button" onClick={() => setShown((v) => !v)} disabled={!url}>{shown ? "Hide" : "Show"}</button>
+      </div>
+      {note && <p className="sheet-note" style={{ marginTop: 6 }}>{note}</p>}
+    </section>
   );
 }
 

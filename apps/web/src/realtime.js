@@ -168,10 +168,25 @@ export async function startConversation({ onEvent, onError, speaker = null, abou
   }
   await pc.setRemoteDescription({ type: "answer", sdp: await answer.text() });
 
+  /* "disconnected" is often a blip - a phone moving between towers - and
+     WebRTC recovers by itself. Give it eight seconds before giving up;
+     "failed" and "closed" are final. */
+  let dropTimer = null;
   pc.addEventListener("connectionstatechange", () => {
     if (stopped) return;
-    if (["failed", "disconnected", "closed"].includes(pc.connectionState)) {
-      onError?.("The conversation dropped.");
+    const state = pc.connectionState;
+    if (state === "connected") { clearTimeout(dropTimer); dropTimer = null; return; }
+    if (state === "disconnected" && !dropTimer) {
+      dropTimer = setTimeout(() => {
+        if (!stopped && pc.connectionState !== "connected") {
+          onError?.("The conversation dropped - tap the circle to start again.");
+          stop();
+        }
+      }, 8000);
+      return;
+    }
+    if (state === "failed" || state === "closed") {
+      onError?.("The conversation dropped - tap the circle to start again.");
       stop();
     }
   });

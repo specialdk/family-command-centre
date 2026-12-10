@@ -190,7 +190,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
          open a conversation looks identical to one where it failed. */
       setLiveNote("This browser can't open a conversation (no WebRTC or no microphone access).");
     }
-    if (canListen) toggleListening();        // the older, turn-based path
+    if (canListen) listenOnce();             // the older, turn-based path
   };
 
   const endTalking = () => { liveRef.current?.stop(); liveRef.current = null; setPhase(""); };
@@ -230,7 +230,17 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
     if (liveRef.current) { endTalking(); return; }
     if (hearing) { stopRef.current?.(); return; }
     if (busy) return;
-    if (canTalk && !started.current) { begin(); return; }
+    /* Every tap tries for a live conversation again - after a dropped
+       connection (a car between towers) the next tap must not quietly land
+       in the one-question-at-a-time mode, which answers in text. */
+    if (canTalk) { begin(); return; }
+    listenOnce();
+  };
+
+  /* One question, one answer, read aloud by the phone's own voice. Only
+     used when a live conversation cannot start. */
+  const listenOnce = () => {
+    if (!canListen) return;
     primeSpeech();            // must happen inside the tap, for Safari
     stopSpeaking();
     setError(""); setHeard(""); setHearing(true);
