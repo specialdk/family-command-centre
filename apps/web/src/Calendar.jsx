@@ -108,8 +108,11 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
      Saturday 9am" is a thing happening at a time. It is given a start and an
      end so it can sit in the grid, then goes through the same expansion -
      chores carry recurrence rules too. */
+  /* A plan's own tasks live inside their event: the calendar shows the event
+     and its "Plan 2/5" badge, and opening it shows the tasks. They still
+     appear in Tasks and still send reminders. */
   const taskItems = useMemo(() => tasks
-    .filter((t) => t.scheduledFor || t.dueAt)
+    .filter((t) => !t.eventId && (t.scheduledFor || t.dueAt))
     .map((t) => {
       if (t.scheduledFor) {
         const s = new Date(t.scheduledFor);
@@ -133,7 +136,7 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
   const unscheduled = useMemo(
     /* Only tasks with no date at all. One with a due date is already on the
        calendar as a "Due" note, so listing it here too read as a double-up. */
-    () => tasks.filter((t) => !t.scheduledFor && !t.dueAt && t.status !== "DONE"),
+    () => tasks.filter((t) => !t.eventId && !t.scheduledFor && !t.dueAt && t.status !== "DONE"),
     [tasks]
   );
 
