@@ -408,10 +408,10 @@ app.patch("/api/members/:id", async (req, res) => {
 
 /* The family app as a ChatGPT connector (test), reached by each person's
    private link. Outside /api, so it needs no cookie - the link is the key. */
-const mcp = createMcp({ prisma, sign, familyTz: FAMILY_TZ, notify, whenLabel });
+const ideas = createIdeas({ prisma, familyTz: FAMILY_TZ });
+const mcp = createMcp({ prisma, sign, familyTz: FAMILY_TZ, notify, whenLabel, ideas });
 app.all("/mcp/:key", mcp.route);
 
-const ideas = createIdeas({ prisma, familyTz: FAMILY_TZ });
 app.use("/api/ideas", ideas.router);
 app.use("/api/recipes", createRecipes({ prisma }).router);
 const plan = createPlan({ prisma, familyTz: FAMILY_TZ });

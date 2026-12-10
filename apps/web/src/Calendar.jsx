@@ -118,7 +118,7 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
       }
       /* Due by a day but not yet given a time: shown on its due day as an
          all-day "Due" note, so a deadline is on the calendar without anyone
-         having to schedule it first. It stays in Ready to schedule too. */
+         having to schedule it first. It is not in Ready to schedule. */
       const day = new Date(t.dueAt); day.setHours(0, 0, 0, 0);
       return {
         ...t, isTask: true, dueOnly: true, allDay: true,
@@ -128,7 +128,9 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
     }), [tasks]);
 
   const unscheduled = useMemo(
-    () => tasks.filter((t) => !t.scheduledFor && t.status !== "DONE"),
+    /* Only tasks with no date at all. One with a due date is already on the
+       calendar as a "Due" note, so listing it here too read as a double-up. */
+    () => tasks.filter((t) => !t.scheduledFor && !t.dueAt && t.status !== "DONE"),
     [tasks]
   );
 

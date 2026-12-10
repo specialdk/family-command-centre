@@ -445,5 +445,53 @@ export function createIdeas({ prisma, familyTz, openai }) {
     res.json({ ok: true });
   });
 
-  return { router, runTool, applyTasks, listForPrompt, aboutLine };
+  /* ------------------------------------------------- for the ChatGPT connector --
+     Same privacy as the app: a person sees their own ideas and the ones
+     shared with them, and only their own conversations behind any of them. */
+  async function forConnector(viewer, words) {
+    if (!String(words || "").trim()) {
+      const ideas = (await visibleIdeas(viewer)).slice(0, 40);
+      if (!ideas.length) return "No ideas on the board yet.";
+      return ideas.map((i) =>
+        `- [idea ${i.id}] "${i.title}" (${STATUS_WORD[i.status]}, ${i.authorId === viewer.id ? "yours" : `raised by ${i.author?.name || "someone"}`}, ` +
+        `${i.visibility === "PRIVATE" ? "private" : i.visibility === "PARENTS" ? "shared with parents" : "shared with family"}) - ${i.shortLine}`
+      ).join("\n");
+    }
+    const { hit, many } = await findIdea(words, viewer);
+    if (!hit) {
+      return many.length
+        ? `More than one idea matches: ${many.slice(0, 5).map((i) => `"${i.title}"`).join(", ")}. Ask which one.`
+        : `No idea called "${words}" that ${viewer.name} can see.`;
+    }
+    const i = await prisma.idea.findUnique({
+      where: { id: hit.id },
+      include: {
+        author: true,
+        tasks: { include: { member: true } },
+        entries: { where: ownTalkOnly(viewer), orderBy: { createdAt: "asc" }, include: { author: true } }
+      }
+    });
+    return [
+      `"${i.title}" - ${STATUS_WORD[i.status]}, raised by ${i.author?.name || "someone"}, ${SHARED_WITH[i.visibility]}.`,
+      `Summary: ${i.summary || i.shortLine}`,
+      i.entries.length ? `History:\n${i.entries.map((e) => `- ${e.kind === "NOTE" ? "Note" : "Conversation"} from ${e.author?.name || "someone"}: ${clip(e.text, 800)}`).join("\n")}` : "",
+      i.tasks.length ? `Tasks made from it:\n${i.tasks.map((t) => `- [task ${t.id}] ${t.title}${t.member ? ` (${t.member.name})` : ""}${t.status === "DONE" ? " - done" : ""}`).join("\n")}` : ""
+    ].filter(Boolean).join("\n");
+  }
+
+  /* No approval card in ChatGPT: it confirms with the person, then this adds them. */
+  async function connectorToTasks(words, tasks, viewer) {
+    const { hit, many } = await findIdea(words, viewer);
+    if (!hit) {
+      return many.length
+        ? `More than one idea matches: ${many.slice(0, 5).map((i) => `"${i.title}"`).join(", ")}. Ask which one.`
+        : `No idea called "${words}" that ${viewer.name} can see.`;
+    }
+    const list = (Array.isArray(tasks) ? tasks : []).filter((t) => String(t?.title || "").trim());
+    if (!list.length) return "No tasks given.";
+    const r = await applyTasks({ ideaId: hit.id, tasks: list }, viewer.id);
+    return r.ok ? `Added ${r.created} task${r.created === 1 ? "" : "s"} from "${hit.title}". It is now marked as planned.` : r.error;
+  }
+
+  return { router, runTool, applyTasks, listForPrompt, aboutLine, forConnector, connectorToTasks };
 }

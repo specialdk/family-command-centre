@@ -214,9 +214,88 @@ WRITE_TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
   }
 );
-const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS];
+/* Ideas: private by default, exactly as in the app. */
+const IDEA_TOOLS = [
+  {
+    name: "get_ideas",
+    title: "Look at ideas",
+    description:
+      "The person's ideas board: their own ideas plus any shared with them. Pass idea (a few words of its " +
+      "title) to read one in full - its summary, notes and any tasks made from it. Use this for \"what were my " +
+      "last ideas\" or before adding to one.",
+    inputSchema: { type: "object", properties: { idea: { type: "string", description: "Optional - a few words of its title" } } },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "save_idea",
+    title: "Save an idea",
+    description:
+      "Save something to the person's ideas board - a thought, a plan forming, or the gist of what you have " +
+      "just worked out together (e.g. \"save this as an idea\" after ranking phones). Private to them unless " +
+      "they ask to share it. Write the summary so it makes sense on its own later.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "A few words, e.g. \"Best non-iPhone phones\"" },
+        short_line: { type: "string", description: "About fifteen words: what the board shows" },
+        summary: { type: "string", description: "The substance: key points, options, any ranking or decision. Up to about 15 sentences." },
+        visibility: { type: "string", enum: ["private", "parents", "family"], description: "Default private. Only share if they ask." }
+      },
+      required: ["title", "short_line", "summary"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "update_idea",
+    title: "Add to an idea",
+    description:
+      "Add to an existing idea. Read it with get_ideas first, then rewrite short_line and summary to cover " +
+      "everything so far, and put what is new in note.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idea: { type: "string", description: "A few words of its title" },
+        title: { type: "string", description: "Only if it needs a new name" },
+        short_line: { type: "string" },
+        summary: { type: "string" },
+        note: { type: "string", description: "What was just added, in a line or two" }
+      },
+      required: ["idea", "note"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "idea_to_tasks",
+    title: "Turn an idea into tasks",
+    description:
+      "Create tasks from one of the person's own ideas. Only the person who raised it can do this. Read the " +
+      "list back and get a yes first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idea: { type: "string", description: "A few words of its title" },
+        tasks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              member: { type: "string", description: "First name of who does it; omit if unallocated" },
+              date: { type: "string", description: "Optional YYYY-MM-DD" },
+              time: { type: "string", description: "Optional HH:MM, 24 hour" }
+            },
+            required: ["title"]
+          }
+        }
+      },
+      required: ["idea", "tasks"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  }
+];
+const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...IDEA_TOOLS];
 
-export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d) }) {
+export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d), ideas = null }) {
   /* The private link for one person: /mcp/<id>.<signature>. */
   const keyFor = (id) => `${id}.${sign(`mcp:${id}`).slice(0, 40)}`;
   async function personFromKey(key) {
@@ -634,6 +713,13 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
   }
 
   async function callTool(name, args, me) {
+    if (ideas && name === "get_ideas") return ideas.forConnector(me, args.idea);
+    if (ideas && name === "idea_to_tasks") return ideas.connectorToTasks(args.idea, args.tasks, me);
+    if (ideas && (name === "save_idea" || name === "update_idea")) {
+      const r = await ideas.runTool(name, args, { speaker: me, transcript: null, aboutIdeaId: null });
+      /* Jade's wording asks her to "confirm in a few words"; ChatGPT just needs the fact. */
+      return String(r.output || "").replace(/ Confirm it.*$/, "");
+    }
     if (name === "delete_task") return deleteTask(args, me);
     if (name === "update_event") return updateEvent(args, me);
     if (name === "delete_event") return deleteEvent(args, me);
@@ -664,7 +750,9 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
           instructions:
             `You are connected to the family's own app as ${me.name}. You can see the calendar, tasks ` +
             "and family, find free time, and add, change, tick off and delete tasks and calendar events " +
-            "(deleting tasks is for parents only). Use get_tasks or get_schedule to find an item's number " +
+            "(deleting tasks is for parents only). A calendar event can hold its own tasks (a plan) - pass plan " +
+            "to add_task. The person also has a private ideas board: save_idea when they say \"save this as an " +
+            "idea\", get_ideas to look back, update_idea to add to one. Use get_tasks or get_schedule to find an item's number " +
             "before changing it. Confirm the details with the person before changing anything, and get a " +
             "clear yes before deleting. " +
             `Dates are in the family's time zone (${familyTz}); today is ${todayStr()}.`
