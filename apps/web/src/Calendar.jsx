@@ -171,6 +171,13 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
     await onSchedule(task, when.toISOString(), memberId);
   };
 
+  /* Week and Month have no times to drop onto, so a task dropped on a day
+     lands at 9am, still the person's own; open it to change the time. */
+  const dropOnDay = (date) => {
+    if (!carrying) return;
+    place(date, 9 * 60, carrying.memberId ?? carrying.member?.id ?? null);
+  };
+
   const openDraft = (date, startMin = 9 * 60, memberId = viewer?.id ?? null) =>
     setDraft({ date: startOfDay(date), startMin, endMin: startMin + 60, memberId, title: "", location: "",
     allDay: false, recurrenceRule: null, isSeries: false, reminderMins: null });
@@ -209,6 +216,10 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
         <div className="calendar-nav-note">
           Click any day to jump there. Click a slot in Day or Week to add something.
         </div>
+        {/* Day view has its own list beside the people's columns. */}
+        {view !== "day" && (
+          <ReadyToSchedule unscheduled={unscheduled} carrying={carrying} setCarrying={setCarrying} />
+        )}
       </aside>}
 
       <section className="calendar-panel" style={phone ? { padding: 0, background: "none", border: 0, boxShadow: "none", overflow: "visible" } : undefined}>
@@ -257,10 +268,12 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
         {phone && <div style={{ height: 12 }} />}
 
         {view === "month" && <MonthView cursor={cursor} onDay={onDay} onOpen={openEdit}
-                                        onPick={(d) => { setCursor(d); setView("day"); }} onAdd={openDraft} />}
+                                        onPick={(d) => { setCursor(d); setView("day"); }} onAdd={openDraft}
+                                        carrying={phone ? null : carrying} onDropDay={dropOnDay} />}
         {view === "week" && phone && <WeekList cursor={cursor} onDay={onDay} onOpen={openEdit} onPick={(d) => { setCursor(d); setView("day"); }} />}
         {view === "week" && !phone && <WeekView  cursor={cursor} onDay={onDay} onAdd={openDraft} onOpen={openEdit}
-                                        onPick={(d) => { setCursor(d); setView("day"); }} />}
+                                        onPick={(d) => { setCursor(d); setView("day"); }}
+                                        carrying={carrying} onDropDay={dropOnDay} />}
         {view === "day"   && (
           <DayView
             cursor={cursor} columns={columns} events={visible}
@@ -268,7 +281,7 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
             unscheduled={unscheduled} carrying={carrying} setCarrying={setCarrying} onPlace={place}
           />
         )}
-        {view !== "day" && unscheduled.length > 0 && (
+        {phone && view !== "day" && unscheduled.length > 0 && (
           <p className="rail-hint">
             {unscheduled.length} {unscheduled.length === 1 ? "task has" : "tasks have"} no time yet —
             {" "}<button className="notice-history-link" onClick={() => setView("day")}>schedule them in Day view</button>
@@ -326,7 +339,7 @@ function MiniCal({ cursor, onPick, events }) {
 
 /* ------------------------------------------------------------- month view */
 
-function MonthView({ cursor, onDay, onPick, onAdd, onOpen }) {
+function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDropDay = () => {} }) {
   const cells = monthMatrix(cursor);
   const today = startOfDay(new Date());
   return (
@@ -337,8 +350,12 @@ function MonthView({ cursor, onDay, onPick, onAdd, onOpen }) {
         return (
           <div
             key={d.getTime()}
-            className={`month-cell ${d.getMonth() !== cursor.getMonth() ? "outside" : ""} ${sameDay(d, today) ? "is-today" : ""}`}
+            className={`month-cell ${d.getMonth() !== cursor.getMonth() ? "outside" : ""} ${sameDay(d, today) ? "is-today" : ""} ${carrying ? "is-drop-target" : ""}`}
             onDoubleClick={() => onAdd(d)}
+            onClick={() => { if (carrying) onDropDay(d); }}
+            onDragOver={(ev) => { if (carrying) ev.preventDefault(); }}
+            onDrop={(ev) => { ev.preventDefault(); onDropDay(d); }}
+            title={carrying ? `Put "${carrying.title}" on this day` : undefined}
           >
             <div className="month-cell-date" onClick={() => onPick(d)}>{d.getDate()}</div>
             <div className="month-items">
@@ -367,7 +384,7 @@ function MonthView({ cursor, onDay, onPick, onAdd, onOpen }) {
 
 /* -------------------------------------------------------------- week view */
 
-function WeekView({ cursor, onDay, onAdd, onPick, onOpen }) {
+function WeekView({ cursor, onDay, onAdd, onPick, onOpen, carrying = null, onDropDay = () => {} }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(cursor), i));
   const today = startOfDay(new Date());
   return (
@@ -378,7 +395,14 @@ function WeekView({ cursor, onDay, onAdd, onPick, onOpen }) {
             <span>{WEEKDAYS[d.getDay()]}</span>
             <strong>{d.getDate()}</strong>
           </header>
-          <div className="day-content" onDoubleClick={() => onAdd(d)}>
+          <div
+            className={`day-content ${carrying ? "is-drop-target" : ""}`}
+            onDoubleClick={() => onAdd(d)}
+            onClick={() => { if (carrying) onDropDay(d); }}
+            onDragOver={(ev) => { if (carrying) ev.preventDefault(); }}
+            onDrop={(ev) => { ev.preventDefault(); onDropDay(d); }}
+            title={carrying ? `Put "${carrying.title}" on this day` : undefined}
+          >
             {onDay(d).map((e) => (
               <button
                 key={e.id} type="button"
@@ -399,6 +423,45 @@ function WeekView({ cursor, onDay, onAdd, onPick, onOpen }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/* Beside Week and Month: the tasks with no time yet, to drag onto a day
+   (or click one, then click a day). Same look as the Day view's list. */
+function ReadyToSchedule({ unscheduled, carrying, setCarrying }) {
+  if (!unscheduled.length) return null;
+  return (
+    <div className="day-task-panel calendar-ready">
+      <div className="panel-heading">
+        <h2>Ready to schedule</h2>
+        <span className="count-badge">{unscheduled.length}</span>
+      </div>
+      <p className="panel-intro">
+        {carrying
+          ? `Now click a day to put "${carrying.title}" there.`
+          : "Drag one onto a day - it lands at 9am; open it to change the time."}
+      </p>
+      <div className="day-task-list">
+        {unscheduled.map((t) => (
+          <div
+            key={`${t.kind}-${t.id}`}
+            className={`day-task-drag ${personClass(t.member)} ${carrying?.id === t.id ? "is-dragging" : ""}`}
+            draggable
+            onDragStart={() => setCarrying(t)}
+            onDragEnd={() => setTimeout(() => setCarrying(null), 0)}
+            onClick={() => setCarrying(carrying?.id === t.id ? null : t)}
+            title="Drag onto a day, or click it then click a day"
+          >
+            <i className="drag-grip">⋮⋮</i>
+            <div>
+              <strong>{t.title}</strong>
+              <small>{t.member?.name || "Unallocated"}</small>
+            </div>
+            <span className="task-when">{t.dueAt ? `due ${fmt(new Date(t.dueAt), { day: "numeric", month: "short" })}` : ""}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

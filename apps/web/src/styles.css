@@ -9273,3 +9273,11 @@ button.calendar-card { display: block; width: 100%; text-align: left; border: 0;
   .nav-rail nav .today-nav:not(.active) small { color: #ffffffbf; }
   .nav-rail nav .today-nav:not(.active) > span { background: #ffffff26; }
 }
+
+/* Ready to schedule under the mini calendar (Week / Month), and the days it
+   can be dropped on. */
+.calendar-ready { position: static; width: auto; max-height: none; border: 1px solid #d7e8f5; border-radius: 18px; padding: 16px 14px; }
+.day-content.is-drop-target,
+.month-cell.is-drop-target { outline: 2px dashed color-mix(in srgb, var(--navy) 45%, transparent); outline-offset: -4px; cursor: copy; }
+.day-content.is-drop-target:hover,
+.month-cell.is-drop-target:hover { background: color-mix(in srgb, var(--navy) 8%, transparent); }
