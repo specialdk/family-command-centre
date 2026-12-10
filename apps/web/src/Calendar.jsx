@@ -959,9 +959,12 @@ function PlanBadge({ plan, short = false }) {
 /* Inside an event: its task list. Empty, it is a plain event with one
    button to make it a plan. Tasks added here are ordinary tasks - they show
    in Tasks and remind people as usual - they just know which event they are for. */
-function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
+function PlanSection({ eventId, draft, members, viewer, tasks: given, plan }) {
+  /* In the order the person set with the arrows; oldest first otherwise. */
+  const tasks = [...given].sort((a, b) => (a.position - b.position) || (new Date(a.createdAt) - new Date(b.createdAt)));
   const [open, setOpen]       = useState(tasks.length > 0);
   const [title, setTitle]     = useState("");
+  const [on, setOn]           = useState("");      // YYYY-MM-DD; empty = the event's day
   const [who, setWho]         = useState(draft.memberId ?? viewer?.id ?? "");
   const [busy, setBusy]       = useState(false);
   const [error, setError]     = useState("");
@@ -992,7 +995,11 @@ function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
     const t = title.trim();
     if (!t) return;
     run(async () => {
-      await plan.add({ title: t, memberId: who || null, eventId, dueAt: dueFor(0) });
+      const day = fromYmd(on);
+      await plan.add({
+        title: t, memberId: who || null, eventId, position: nextPos(),
+        dueAt: day ? new Date(day.getTime() + 9 * 3600000).toISOString() : dueFor(0)
+      });
       setTitle("");
     });
   };
@@ -1007,10 +1014,31 @@ function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
     finally { setDrafting(false); }
   };
 
+  const nextPos = () => tasks.reduce((m, t) => Math.max(m, t.position || 0), 0) + 1;
+
+  /* Up/down arrows: renumber the whole list in its new order, so tasks that
+     all started at position 0 sort properly from the first move. */
+  const shiftTask = (i, dir) => {
+    const j = i + dir;
+    if (j < 0 || j >= tasks.length) return;
+    const order = [...tasks];
+    [order[i], order[j]] = [order[j], order[i]];
+    run(async () => {
+      for (let k = 0; k < order.length; k++) {
+        if (order[k].position !== k + 1) await plan.update(order[k].id, { position: k + 1 });
+      }
+    });
+  };
+  const setDay = (t, v) => {
+    const day = fromYmd(v);
+    run(() => plan.update(t.id, { dueAt: day ? new Date(day.getTime() + 9 * 3600000).toISOString() : null }));
+  };
+
   const addKept = () => run(async () => {
     const chosen = ideas.filter((_, i) => keep.has(i));
+    let pos = nextPos();
     for (const t of chosen) {
-      await plan.add({ title: t.title, memberId: who || null, eventId, dueAt: dueFor(t.daysBefore) });
+      await plan.add({ title: t.title, memberId: who || null, eventId, position: pos++, dueAt: dueFor(t.daysBefore) });
     }
     setIdeas(null); setKeep(new Set());
   });
@@ -1036,14 +1064,20 @@ function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
 
       {tasks.length > 0 && (
         <ul className="plan-tasks">
-          {tasks.map((t) => (
+          {tasks.map((t, i) => (
             <li key={t.id} className={t.status === "DONE" ? "is-done" : ""}>
+              <span className="plan-order">
+                <button type="button" aria-label="Move up" disabled={busy || i === 0} onClick={() => shiftTask(i, -1)}>▲</button>
+                <button type="button" aria-label="Move down" disabled={busy || i === tasks.length - 1} onClick={() => shiftTask(i, 1)}>▼</button>
+              </span>
               <label>
                 <input type="checkbox" checked={t.status === "DONE"} disabled={busy}
                        onChange={() => run(() => plan.toggle(t))} />
                 <span>{t.title}</span>
               </label>
-              <small>{t.member?.name || "Anyone"}{t.dueAt ? ` · by ${fmt(new Date(t.dueAt), { weekday: "short", day: "numeric", month: "short" })}` : ""}</small>
+              <input type="date" className="plan-date" disabled={busy} title="Do it by"
+                     value={t.dueAt ? ymdLocal(new Date(t.dueAt)) : ""}
+                     onChange={(e) => setDay(t, e.target.value)} />
             </li>
           ))}
         </ul>
@@ -1053,6 +1087,8 @@ function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
         <input value={title} placeholder="Add a task, e.g. Book the DJ"
                onChange={(e) => setTitle(e.target.value)}
                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+        <input type="date" className="plan-date" value={on} title="Do it by (blank = the event's day)"
+               onChange={(e) => setOn(e.target.value)} />
         <select value={who ?? ""} onChange={(e) => setWho(e.target.value ? Number(e.target.value) : "")}>
           <option value="">Anyone</option>
           {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}

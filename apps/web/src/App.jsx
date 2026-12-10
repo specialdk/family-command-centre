@@ -463,6 +463,7 @@ export default function App() {
                 toggle: async (t) => {
                   await api(`/api/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status: t.status === "DONE" ? "OPEN" : "DONE", actorId: viewer?.id }) });
                 },
+                update: (id, patch) => api(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ ...patch, actorId: viewer?.id }) }),
                 draft: (eventId, ask) => api("/api/jade/plan-draft", { method: "POST", body: JSON.stringify({ eventId, ask }) }),
                 reload: load
               }}

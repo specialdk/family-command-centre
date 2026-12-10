@@ -1,6 +1,6 @@
 import express from "express";
 import OpenAI from "openai";
-import { findPlanEvent } from "./plans.js";
+import { findPlanEvent, shiftPlanTasks } from "./plans.js";
 import { reduceEvents, WITH_VISIBILITY } from "./visibility.js";
 import { IDEA_TOOLS, IDEA_NAMES } from "./ideas.js";
 import { MEAL_TOOLS, MEAL_NAMES } from "./plan.js";
@@ -1213,6 +1213,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
           },
           include: { member: true, calendar: true }
         });
+        await shiftPlanTasks(prisma, hit.row, event);
         await notify({
           title: `${event.title} has moved to ${whenLabel(startsAt, event.allDay)}`,
           body: input.location ? `Now at ${input.location}. Moved through Jade.` : "Moved through Jade.",

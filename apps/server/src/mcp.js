@@ -13,7 +13,7 @@
 
    Minimal Streamable HTTP: JSON-RPC over POST, plain JSON replies, no
    sessions to keep. Treat a person's link like a password. */
-import { findPlanEvent } from "./plans.js";
+import { findPlanEvent, shiftPlanTasks } from "./plans.js";
 import { reduceEvents, WITH_VISIBILITY } from "./visibility.js";
 import { expandEvents } from "../../web/src/rrule.js";
 
@@ -682,6 +682,7 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
     }
     if (!Object.keys(data).length) return "Nothing to change - say what should be different.";
     const event = await prisma.event.update({ where: { id: before.id }, data, include: WITH_VISIBILITY });
+    await shiftPlanTasks(prisma, before, event);
     await prisma.activityLog.create({
       data: { action: "event.update", entity: "Event", entityId: event.id, memberId: me.id, detail: { via: "chatgpt", fields: Object.keys(data) } }
     }).catch(() => {});

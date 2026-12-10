@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { shiftPlanTasks } from "./plans.js";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -463,7 +464,8 @@ app.post("/api/tasks", async (req, res) => {
       memberId: memberId ? Number(memberId) : null,
       reminderMins: cleanReminderMins(req.body?.reminderMins),
       needsHelp: Boolean(needsHelp),
-      eventId: planId
+      eventId: planId,
+      position: Number.isInteger(Number(req.body?.position)) ? Number(req.body.position) : 0
     },
     include: { member: true, list: true }
   });
@@ -488,6 +490,7 @@ app.patch("/api/tasks/:id", async (req, res) => {
   if ("durationMins" in b) data.durationMins = b.durationMins ? Number(b.durationMins) : null;
   if ("needsHelp" in b)    data.needsHelp = Boolean(b.needsHelp);
   if ("reminderMins" in b) data.reminderMins = cleanReminderMins(b.reminderMins);
+  if ("position" in b && Number.isInteger(Number(b.position))) data.position = Number(b.position);
   if ("eventId" in b) {
     const planId = await planEventId(b.eventId);
     if (planId === false) return res.status(400).json({ error: "That event can't hold tasks." });
@@ -597,6 +600,7 @@ app.patch("/api/events/:id", async (req, res) => {
   await prisma.activityLog.create({
     data: { action: "event.update", entity: "Event", entityId: id, memberId: event.memberId }
   }).catch(() => {});
+  await shiftPlanTasks(prisma, existing, event);
   const what = describeEventChange(existing, event, event.member?.name);
   if (what) await notify({
     title: what,

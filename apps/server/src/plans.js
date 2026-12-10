@@ -20,3 +20,26 @@ export async function findPlanEvent(prisma, name) {
   const since = Date.now() - 86400000;
   return open.find((e) => e.endsAt.getTime() >= since) || open[open.length - 1] || null;
 }
+
+/* A plan's unfinished tasks travel with their event: move the event two
+   days later and they move two days later, keeping their spacing ("first
+   coat Monday, second coat Thursday"). Ticked-off ones stay put, and
+   nothing lands in the past. Here rather than in the browser, so it holds
+   however the event was moved - drag, Date box, Jade or ChatGPT. */
+export async function shiftPlanTasks(prisma, before, after) {
+  const delta = after.startsAt.getTime() - before.startsAt.getTime();
+  if (!delta) return;
+  const tasks = await prisma.task.findMany({ where: { eventId: after.id, status: { not: "DONE" } } });
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const move = (d) => {
+    if (!d) return d;
+    const x = new Date(d.getTime() + delta);
+    return x < today ? new Date(Math.max(d.getTime(), today.getTime())) : x;
+  };
+  for (const t of tasks) {
+    await prisma.task.update({
+      where: { id: t.id },
+      data: { dueAt: move(t.dueAt), scheduledFor: move(t.scheduledFor) }
+    }).catch(() => {});
+  }
+}
