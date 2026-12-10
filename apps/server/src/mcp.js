@@ -13,6 +13,7 @@
 
    Minimal Streamable HTTP: JSON-RPC over POST, plain JSON replies, no
    sessions to keep. Treat a person's link like a password. */
+import { findPlanEvent } from "./plans.js";
 import { reduceEvents, WITH_VISIBILITY } from "./visibility.js";
 import { expandEvents } from "../../web/src/rrule.js";
 
@@ -91,7 +92,8 @@ const WRITE_TOOLS = [
         due_date: { type: "string", description: "Optional YYYY-MM-DD it must be done by" },
         do_date: { type: "string", description: "Optional YYYY-MM-DD they plan to do it" },
         do_time: { type: "string", description: "Optional HH:MM, 24 hour" },
-        notes: { type: "string" }
+        notes: { type: "string" },
+        plan: { type: "string", description: "Optional - the calendar event this task is part of, by title, e.g. \"Christmas dinner\". Tasks on an event make it a plan." }
       },
       required: ["title"]
     },
@@ -273,6 +275,20 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
     let events = reduceEvents(await eventsIn(from, to));
     if (who) events = events.filter((e) => !e.memberId || e.memberId === who.id);
     if (!events.length) return `Nothing on${who ? ` for ${who.name}` : ""} from ${fmtDay(from)} to ${fmtDay(to)}.`;
+    /* Events that are plans carry their task list, so "how's Christmas
+       dinner coming along" can be answered from the schedule. */
+    const planIds = [...new Set(events.filter((e) => !e.busy).map((e) => e.seriesId || e.id))];
+    const planTasks = planIds.length
+      ? await prisma.task.findMany({ where: { eventId: { in: planIds } }, include: { member: true }, orderBy: { createdAt: "asc" } })
+      : [];
+    const planLine = (id) => {
+      const ts = planTasks.filter((t) => t.eventId === id);
+      if (!ts.length) return "";
+      const done = ts.filter((t) => t.status === "DONE").length;
+      const open = ts.filter((t) => t.status !== "DONE")
+        .map((t) => `[task ${t.id}] ${t.title}${t.member ? ` (${t.member.name})` : ""}`);
+      return `\n  Plan: ${done} of ${ts.length} tasks done${open.length ? `. Still to do: ${open.join("; ")}` : ""}`;
+    };
     const byDay = new Map();
     for (const e of events) {
       const k = fmtDay(e.startsAt);
@@ -280,7 +296,8 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
       byDay.get(k).push(
         `- ${e.busy ? "" : `[event ${e.seriesId || e.id}] `}${e.allDay ? "All day" : `${fmtTime(e.startsAt)}-${fmtTime(e.endsAt)}`}: ${e.title}` +
         `${e.recurrenceRule ? " (repeats)" : ""}` +
-        ` (${e.member?.name || "Family"})${e.location ? ` at ${e.location}` : ""}`
+        ` (${e.member?.name || "Family"})${e.location ? ` at ${e.location}` : ""}` +
+        (e.busy ? "" : planLine(e.seriesId || e.id))
       );
     }
     return [...byDay].map(([day, lines]) => `${day}\n${lines.join("\n")}`).join("\n\n");
@@ -368,6 +385,8 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
     const member = await whose(a.person, me);
     if (member === false) return `There is nobody called ${a.person} in this family.`;
     const list = await prisma.taskList.findFirst({ where: { name: "Unallocated" } });
+    const plan = a.plan ? await findPlanEvent(prisma, a.plan) : null;
+    if (a.plan && !plan) return `There is no "${a.plan}" on the calendar to add it to. Add the event first.`;
     const due = ymd(a.due_date), doOn = ymd(a.do_date);
     const task = await prisma.task.create({
       data: {
@@ -376,7 +395,8 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
         listId: list?.id ?? null,
         memberId: member?.id ?? null,
         dueAt: due ? new Date(`${due}T09:00:00`) : null,
-        scheduledFor: doOn ? new Date(`${doOn}T${hhmm(a.do_time) || "09:00"}:00`) : null
+        scheduledFor: doOn ? new Date(`${doOn}T${hhmm(a.do_time) || "09:00"}:00`) : null,
+        eventId: plan?.id ?? null
       }
     });
     await notify({
@@ -384,7 +404,7 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
       body: `${member ? `For ${member.name}. ` : ""}Added by ${me.name} through ChatGPT.`,
       kind: "CHANGE", authorId: me.id, entity: "TASK", entityId: task.id
     });
-    return `Added "${task.title}"${member ? ` for ${member.name}` : ""}` +
+    return `Added "${task.title}"${member ? ` for ${member.name}` : ""}${plan ? ` to ${plan.title}` : ""}` +
       `${due ? `, due ${fmtDay(task.dueAt)}` : ""}${doOn ? `, planned ${fmtDay(task.scheduledFor)}` : ""}. The family has been told.`;
   }
 

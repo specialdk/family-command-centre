@@ -21,7 +21,7 @@ const when = (t) => {
   return "No time set";
 };
 
-export default function TaskCard({ task, onClose, onDone, onReopen, onEdit, onTalk }) {
+export default function TaskCard({ task, planTitle = null, onClose, onDone, onReopen, onEdit, onTalk }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -48,7 +48,7 @@ export default function TaskCard({ task, onClose, onDone, onReopen, onEdit, onTa
           <>
             <h2>{task.title}</h2>
             <p className="sheet-note" style={{ marginTop: 4 }}>
-              {[task.member?.name || "Unallocated", when(task)].join(" · ")}
+              {[task.member?.name || "Unallocated", when(task), planTitle ? `Part of ${planTitle}` : null].filter(Boolean).join(" · ")}
             </p>
             {task.notes && <p style={{ margin: "10px 0 0" }}>{task.notes}</p>}
 

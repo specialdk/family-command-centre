@@ -426,9 +426,24 @@ const reminders = createReminders({ prisma, push, familyTz: FAMILY_TZ });
 app.use("/api/reminders", reminders.router);
 reminders.start();
 
+/* A task can belong to an event, which makes that event a Plan. Only an
+   event the family can see in full can hold tasks - a "Busy" one's tasks
+   would give away what it is. Returns the id, null for none, false for no. */
+async function planEventId(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const id = Number(raw);
+  if (!Number.isInteger(id)) return false;
+  const e = await prisma.event.findUnique({ where: { id }, include: { calendar: true } });
+  if (!e) return false;
+  const vis = e.visibility === "FULL" ? (e.calendar?.defaultVisibility || "FULL") : e.visibility;
+  return vis === "FULL" ? id : false;
+}
+
 app.post("/api/tasks", async (req, res) => {
-  const { title, notes, listId, kind, dueAt, scheduledFor, memberId, needsHelp } = req.body || {};
+  const { title, notes, listId, kind, dueAt, scheduledFor, memberId, needsHelp, eventId } = req.body || {};
   if (!String(title || "").trim()) return res.status(400).json({ error: "Task title is required" });
+  const planId = await planEventId(eventId);
+  if (planId === false) return res.status(400).json({ error: "That event can't hold tasks." });
 
   // Quick capture sends no list, so fall back to Unallocated.
   let resolvedList = listId ? Number(listId) : null;
@@ -447,7 +462,8 @@ app.post("/api/tasks", async (req, res) => {
       scheduledFor: scheduledFor ? new Date(scheduledFor) : null,
       memberId: memberId ? Number(memberId) : null,
       reminderMins: cleanReminderMins(req.body?.reminderMins),
-      needsHelp: Boolean(needsHelp)
+      needsHelp: Boolean(needsHelp),
+      eventId: planId
     },
     include: { member: true, list: true }
   });
@@ -472,6 +488,11 @@ app.patch("/api/tasks/:id", async (req, res) => {
   if ("durationMins" in b) data.durationMins = b.durationMins ? Number(b.durationMins) : null;
   if ("needsHelp" in b)    data.needsHelp = Boolean(b.needsHelp);
   if ("reminderMins" in b) data.reminderMins = cleanReminderMins(b.reminderMins);
+  if ("eventId" in b) {
+    const planId = await planEventId(b.eventId);
+    if (planId === false) return res.status(400).json({ error: "That event can't hold tasks." });
+    data.eventId = planId;
+  }
 
   const before = await prisma.task.findUnique({ where: { id } });
   if (!before) return res.status(404).json({ error: "No such task" });

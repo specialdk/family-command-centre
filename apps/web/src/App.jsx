@@ -455,6 +455,17 @@ export default function App() {
               onToggleTask={(t) => (t.kind && t.kind !== "TASK") ? toggleChore(t) : toggleTask(t)}
               onOpenTask={(t) => setFocusTaskId(t.id)}
               onSchedule={scheduleTask}
+              allTasks={data.tasks || []}
+              plan={{
+                add: async (payload) => {
+                  await api("/api/tasks", { method: "POST", body: JSON.stringify({ ...payload, actorId: viewer?.id }) });
+                },
+                toggle: async (t) => {
+                  await api(`/api/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status: t.status === "DONE" ? "OPEN" : "DONE", actorId: viewer?.id }) });
+                },
+                draft: (eventId, ask) => api("/api/jade/plan-draft", { method: "POST", body: JSON.stringify({ eventId, ask }) }),
+                reload: load
+              }}
               headerExtra={phone && isParent ? <ScopeToggle scope={scope} setScope={setScope} /> : null}
             />
           )}
@@ -517,6 +528,10 @@ export default function App() {
       {focusTaskId && data && (
         <TaskCard
           task={(data.tasks || []).find((t) => t.id === focusTaskId) || null}
+          planTitle={(() => {
+            const t = (data.tasks || []).find((x) => x.id === focusTaskId);
+            return t?.eventId ? (data.events || []).find((e) => e.id === t.eventId)?.title || null : null;
+          })()}
           onClose={() => setFocusTaskId(null)}
           onDone={async (t) => {
             await api(`/api/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status: "DONE", actorId: viewer?.id }) });

@@ -1,5 +1,6 @@
 import express from "express";
 import OpenAI from "openai";
+import { findPlanEvent } from "./plans.js";
 import { reduceEvents, WITH_VISIBILITY } from "./visibility.js";
 import { IDEA_TOOLS, IDEA_NAMES } from "./ideas.js";
 import { MEAL_TOOLS, MEAL_NAMES } from "./plan.js";
@@ -88,7 +89,8 @@ const WRITE_TOOLS = [
         due_date: { type: "string", description: "Optional YYYY-MM-DD - the day it has to be done by" },
         do_date: { type: "string", description: "Optional YYYY-MM-DD - the day they plan to do it" },
         do_time: { type: "string", description: "Optional HH:mm, 24 hour - when they plan to do it" },
-        notes: { type: "string" }
+        notes: { type: "string" },
+        plan: { type: "string", description: "Optional - the calendar event this task is part of, by its title, e.g. \"Christmas dinner\". Adding a task to an event makes it a plan." }
       },
       required: ["title"]
     }
@@ -481,6 +483,10 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       "  \"needs to\", \"has to\", \"remember to\" - is a task: use add_task, with the day as",
       "  due_date. A calendar item (schedule_event) is only for being somewhere or something",
       "  happening at a set time: a match, an appointment, a dinner. If unsure, it is a task.",
+      "- Plans: a calendar event can hold its own task list (a plan), e.g. Christmas dinner with",
+      "  \"book the DJ\" and \"buy the ham\". When a task is for an event, pass its title as plan.",
+      "  If they ask you to plan an event, draft its tasks one add_task each with plan set; the",
+      "  event itself must already be on the calendar (schedule_event first if it is not).",
       "- Adding a task: if they said when they will do it, put it in do_date and do_time. If not,",
       "  don't ask - draft it with just the due date; they get a reminder the night before and",
       "  that morning.",
@@ -636,7 +642,8 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
         title: input.title,
         detail: [input.member ? `for ${input.member}` : "unallocated",
                  input.do_date ? `do it ${nice(input.do_date, input.do_time)}` : null,
-                 input.due_date ? `due ${nice(input.due_date)}` : null].filter(Boolean).join(" · ")
+                 input.due_date ? `due ${nice(input.due_date)}` : null,
+                 input.plan ? `part of ${input.plan}` : null].filter(Boolean).join(" · ")
       };
     }
     if (tool === "schedule_event") {
@@ -1084,6 +1091,10 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       if (tool === "add_task") {
         const member = await findMember(input.member);
         const list = await prisma.taskList.findFirst({ where: { name: "Unallocated" } });
+        const plan = input.plan ? await findPlanEvent(prisma, input.plan) : null;
+        if (input.plan && !plan) {
+          return res.status(400).json({ error: `Can't find "${input.plan}" on the calendar to add it to.` });
+        }
         const task = await prisma.task.create({
           data: {
             title: String(input.title).trim(),
@@ -1091,12 +1102,13 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
             listId: list?.id ?? null,
             memberId: member?.id ?? null,
             dueAt: input.due_date ? zonedToUtc(input.due_date, "09:00", familyTz) : null,
-            scheduledFor: input.do_date ? zonedToUtc(input.do_date, input.do_time || "09:00", familyTz) : null
+            scheduledFor: input.do_date ? zonedToUtc(input.do_date, input.do_time || "09:00", familyTz) : null,
+            eventId: plan?.id ?? null
           },
           include: { member: true, list: true }
         });
         await notify({
-          title: `${task.title} was added to the list`,
+          title: plan ? `${task.title} was added to ${plan.title}` : `${task.title} was added to the list`,
           body: member ? `For ${member.name}. Added through Jade.` : "Added through Jade.",
           kind: "CHANGE", authorId: actorId, entity: "TASK", entityId: task.id
         });
@@ -1277,6 +1289,57 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
   /* ?probe=1 makes one real call. Worth the few cents: a wrong model name
      or a rejected key otherwise shows up as a generic 502 with the actual
      reason buried in Railway's logs. */
+  /* Plans: "draft me the tasks for Christmas dinner". Jade suggests; nothing
+     is saved here. The person keeps the ones they want and the app adds
+     those through the ordinary task route. */
+  router.post("/plan-draft", async (req, res) => {
+    if (!client) return res.status(503).json({ error: "Jade is not connected yet." });
+    const id = Number(req.body?.eventId);
+    const e = Number.isInteger(id)
+      ? await prisma.event.findUnique({ where: { id }, include: { calendar: true, member: true, tasks: true } })
+      : null;
+    if (!e) return res.status(404).json({ error: "No such event" });
+    const vis = e.visibility === "FULL" ? (e.calendar?.defaultVisibility || "FULL") : e.visibility;
+    if (vis !== "FULL") return res.status(403).json({ error: "That one is private." });
+
+    const people = (await prisma.familyMember.findMany()).map((m) => m.name);
+    const when = new Intl.DateTimeFormat("en-AU", {
+      timeZone: familyTz, weekday: "long", day: "numeric", month: "long",
+      ...(e.allDay ? {} : { hour: "numeric", minute: "2-digit" })
+    }).format(e.startsAt);
+    const have = e.tasks.map((t) => t.title);
+    const extra = String(req.body?.ask || "").trim().slice(0, 400);
+    try {
+      const r = await client.responses.create({
+        model: MODEL,
+        store: false,
+        input: [
+          `A family is planning: "${e.title}" on ${when}${e.location ? ` at ${e.location}` : ""}.`,
+          `Today is ${todayIn(familyTz)}. Family: ${people.join(", ")}.`,
+          have.length ? `Tasks they already have (do not repeat): ${have.join("; ")}.` : "",
+          extra ? `They also said: ${extra}` : "",
+          "List the practical jobs needed to pull it off - between 5 and 12, most important first.",
+          "Each title short and plain, like \"Book the DJ\" or \"Buy the ham\". No commentary.",
+          "Reply with JSON only: {\"tasks\":[{\"title\":\"...\",\"days_before\":7}]}",
+          "days_before is roughly how many days before the event it should be done (0 = on the day)."
+        ].filter(Boolean).join("\n")
+      });
+      const text = String(r.output_text || "");
+      const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+      const tasks = (Array.isArray(json.tasks) ? json.tasks : [])
+        .map((t) => ({
+          title: String(t?.title || "").trim().slice(0, 120),
+          daysBefore: Number.isFinite(Number(t?.days_before)) ? Math.max(0, Math.round(Number(t.days_before))) : null
+        }))
+        .filter((t) => t.title && !have.some((h) => h.toLowerCase() === t.title.toLowerCase()))
+        .slice(0, 12);
+      res.json({ tasks });
+    } catch (err) {
+      console.error("plan-draft failed:", err?.message);
+      res.status(502).json({ error: "Jade couldn't draft that just now. Try again." });
+    }
+  });
+
   router.get("/status", async (req, res) => {
     const out = { connected: !!client, model: client ? MODEL : null };
     if (!client || req.query.probe !== "1") return res.json(out);

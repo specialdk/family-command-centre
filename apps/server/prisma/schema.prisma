@@ -168,6 +168,8 @@ model Event {
   recurrenceParentId  Int?
   recurrenceParent    Event?  @relation("EventRecurrence", fields: [recurrenceParentId], references: [id], onDelete: Cascade)
   recurrenceInstances Event[] @relation("EventRecurrence")
+  /// Tasks that belong to this event. An event with any is a "Plan".
+  tasks               Task[]  @relation("PlanTasks")
   /// Set on an instance that was moved, so the series knows which one it replaces.
   originalStartsAt    DateTime?
   cancelled           Boolean @default(false)
@@ -229,6 +231,10 @@ model Task {
   /// The idea this task came out of, if any.
   ideaId       Int?
   idea         Idea?     @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  /// The event (Plan) this task is part of, e.g. "Book the DJ" for Christmas
+  /// dinner. Deleting the event leaves the task in the list, unattached.
+  eventId      Int?
+  event        Event?    @relation("PlanTasks", fields: [eventId], references: [id], onDelete: SetNull)
   recurrenceRule String?
   position       Int     @default(0)
 
@@ -244,6 +250,7 @@ model Task {
   @@index([status, dueAt])
   @@index([memberId, status])
   @@index([scheduledFor])
+  @@index([eventId])
 }
 
 // ------------------------------------------------- kept, lightly extended

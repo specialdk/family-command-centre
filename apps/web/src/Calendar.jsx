@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePhone } from "./PhoneHome.jsx";
+import { aName } from "./assistant.js";
 import { DAY_CODES, shortDay, parseRRule, buildRRule, describeRRule, expandEvents } from "./rrule.js";
 
 /* The calendar, built to Rhian's own stylesheet. The geometry comes from
@@ -79,7 +80,7 @@ function monthMatrix(cursor) {
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
 
-export default function Calendar({ events, tasks = [], members, calendars, viewer, onCreate, onUpdate, onDelete, onToggleTask, onOpenTask, onSchedule, headerExtra = null }) {
+export default function Calendar({ events, tasks = [], allTasks = [], plan = null, members, calendars, viewer, onCreate, onUpdate, onDelete, onToggleTask, onOpenTask, onSchedule, headerExtra = null }) {
   const [cursor, setCursor] = useState(() => startOfDay(new Date()));
   /* Seven columns do not fit a phone, so open on Day there. Read once at
      mount; after that the view is whatever the person chose. */
@@ -131,9 +132,22 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
     [tasks]
   );
 
+  /* A Plan is an event with tasks of its own. Each event carries its tally
+     so every view can colour it and show "Plan 2/5" without a lookup. */
+  const planned = useMemo(() => {
+    const tally = new Map();
+    for (const t of allTasks) {
+      if (!t.eventId) continue;
+      const c = tally.get(t.eventId) || { done: 0, total: 0 };
+      c.total += 1; if (t.status === "DONE") c.done += 1;
+      tally.set(t.eventId, c);
+    }
+    return events.map((e) => tally.has(e.id) ? { ...e, plan: tally.get(e.id) } : e);
+  }, [events, allTasks]);
+
   const occurrences = useMemo(
-    () => expandEvents([...events, ...taskItems], addDays(cursor, -45), addDays(cursor, 75)),
-    [events, taskItems, cursor]
+    () => expandEvents([...planned, ...taskItems], addDays(cursor, -45), addDays(cursor, 75)),
+    [planned, taskItems, cursor]
   );
   const visible = useMemo(() => occurrences.filter((e) => !hidden.has(keyOf(e))), [occurrences, hidden]);
   const onDay   = (d) => visible.filter((e) => sameDay(new Date(e.startsAt), d))
@@ -205,7 +219,8 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
       date: startOfDay(s), startMin: minutesInto(s), endMin: end,
       memberId: e.memberId ?? null, title: e.title, location: e.location || "",
       allDay: !!e.allDay, recurrenceRule: e.recurrenceRule || null, isSeries,
-      reminderMins: e.reminderMins ?? null
+      reminderMins: e.reminderMins ?? null,
+      startsAt: e.seriesStartsAt ?? e.startsAt
     });
   };
 
@@ -295,6 +310,7 @@ export default function Calendar({ events, tasks = [], members, calendars, viewe
         <EventSheet
           draft={draft} setDraft={setDraft} members={members} calendars={calendars}
           onCancel={() => setDraft(null)} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete}
+          allTasks={allTasks} plan={plan} viewer={viewer}
         />
       )}
     </div>
@@ -362,13 +378,14 @@ function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDr
               {items.slice(0, 3).map((e) => (
                 <button
                   key={e.id}
-                  className={`month-calendar-item ${personClass(e.member)} ${e.isTask ? "is-task" : ""} ${e.status === "DONE" ? "is-done" : ""}`}
+                  className={`month-calendar-item ${personClass(e.member)} ${e.isTask ? "is-task" : ""} ${e.status === "DONE" ? "is-done" : ""} ${e.plan ? "is-plan" : ""}`}
                   onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}
                   title={e.isTask ? `${e.title} — tap to ` : e.title}
                 >
                   <span className="month-item-time">{e.allDay ? "all day" : hhmm(new Date(e.startsAt))}</span>
                   <span className="person-dot" />
                   <span className="truncate">{e.title}</span>
+                  {e.plan && <PlanBadge plan={e.plan} short />}
                 </button>
               ))}
               {items.length > 3 && (
@@ -406,7 +423,7 @@ function WeekView({ cursor, onDay, onAdd, onPick, onOpen, carrying = null, onDro
             {onDay(d).map((e) => (
               <button
                 key={e.id} type="button"
-                className={`calendar-card ${personClass(e.member)} ${e.isTask ? "task-event" : ""} ${e.recurrenceRule ? "routine" : ""} ${e.status === "DONE" ? "is-done" : ""}`}
+                className={`calendar-card ${personClass(e.member)} ${e.isTask ? "task-event" : ""} ${e.recurrenceRule ? "routine" : ""} ${e.status === "DONE" ? "is-done" : ""} ${e.plan ? "is-plan" : ""}`}
                 onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}
                 title={e.isTask ? `${e.title} — tap to ` : e.title}
               >
@@ -414,6 +431,7 @@ function WeekView({ cursor, onDay, onAdd, onPick, onOpen, carrying = null, onDro
                 <span className="event-time">{e.allDay ? "All day" : hhmm(new Date(e.startsAt))}</span>
                 {/* h3, not strong: Rhian styled .calendar-card h3 as the title block. */}
                 <h3>{e.title}</h3>
+                {e.plan && <PlanBadge plan={e.plan} />}
                 {(e.member || e.location) && (
                   <span className="event-owner">{[e.member?.name, e.location].filter(Boolean).join(" · ")}</span>
                 )}
@@ -653,7 +671,7 @@ function DayView({ cursor, columns, events, onAdd, onOpen, unscheduled, carrying
                   return (
                     <div
                       key={e.id}
-                      className={`day-event-block ${personClass(e.member)} ${e.isTask ? "day-event-task" : ""} ${e.status === "DONE" ? "is-done" : ""}`}
+                      className={`day-event-block ${personClass(e.member)} ${e.isTask ? "day-event-task" : ""} ${e.status === "DONE" ? "is-done" : ""} ${e.plan ? "is-plan" : ""}`}
                       style={{ top, height, ...lanes[idx] }}
                       onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}
                       title={e.isTask ? `${e.title} — tap to ` : e.title}
@@ -665,7 +683,7 @@ function DayView({ cursor, columns, events, onAdd, onOpen, unscheduled, carrying
                       ) : (
                         <>
                           <span>{kindMark(e.isTask, e.status === "DONE")}{e.isTask ? (e.status === "DONE" ? "Done" : e.dueOnly ? "Due today" : "To do") : e.allDay ? "All day" : e.busy ? "Busy" : "Meeting / appt"}</span>
-                          <strong>{e.title}</strong>
+                          <strong>{e.title}{e.plan && <> <PlanBadge plan={e.plan} short /></>}</strong>
                           {!e.allDay && !e.isTask && <small>{hhmm(s)} – {hhmm(t)}{e.location ? ` · ${e.location}` : ""}</small>}
                         </>
                       )}
@@ -750,7 +768,7 @@ function Recurrence({ draft, set }) {
 const toTime = (mins) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 const fromTime = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 
-function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, onUpdate, onDelete }) {
+function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, onUpdate, onDelete, allTasks = [], plan = null, viewer = null }) {
   const [busy, setBusy]   = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -846,6 +864,11 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
           </label>
         </div>
 
+        {editing && plan && (
+          <PlanSection eventId={draft.id} draft={draft} members={members} viewer={viewer}
+                       tasks={allTasks.filter((t) => t.eventId === draft.id)} plan={plan} />
+        )}
+
         {draft.isSeries && (
           <p className="sheet-note">
             This repeats. Changes apply to every occurrence — changing one date on its own is not possible yet.
@@ -859,6 +882,7 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
             <>
               <span className="sheet-confirm">
                 {draft.isSeries ? "Delete every occurrence, for everyone?" : "Delete it for everyone?"}
+                {allTasks.some((t) => t.eventId === draft.id) ? " Its tasks stay in Tasks." : ""}
               </span>
               <button type="button" className="chip-button" onClick={() => setConfirming(false)}>Keep it</button>
               <button type="button" className="danger-button" onClick={remove} disabled={busy}>Yes, delete</button>
@@ -880,18 +904,162 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
   );
 }
 
+/* ------------------------------------------------------------------ plans */
+
+/* "Plan 2/5" - an event that has its own task list. */
+function PlanBadge({ plan, short = false }) {
+  const all = plan.done === plan.total;
+  return (
+    <span className={`plan-badge ${all ? "is-complete" : ""}`} title={`Plan: ${plan.done} of ${plan.total} tasks done`}>
+      {short ? `${plan.done}/${plan.total}` : `Plan · ${plan.done}/${plan.total}`}
+    </span>
+  );
+}
+
+/* Inside an event: its task list. Empty, it is a plain event with one
+   button to make it a plan. Tasks added here are ordinary tasks - they show
+   in Tasks and remind people as usual - they just know which event they are for. */
+function PlanSection({ eventId, draft, members, viewer, tasks, plan }) {
+  const [open, setOpen]       = useState(tasks.length > 0);
+  const [title, setTitle]     = useState("");
+  const [who, setWho]         = useState(draft.memberId ?? viewer?.id ?? "");
+  const [busy, setBusy]       = useState(false);
+  const [error, setError]     = useState("");
+  const [ideas, setIdeas]     = useState(null);       // Jade's suggestions, not saved yet
+  const [keep, setKeep]       = useState(() => new Set());
+  const [drafting, setDrafting] = useState(false);
+
+  const eventStart = new Date(draft.startsAt ?? draft.date);
+  /* "A week before" becomes a due date, at 9am, never after the event. */
+  const dueFor = (daysBefore) => {
+    if (daysBefore == null) return null;
+    const d = startOfDay(addDays(eventStart, -daysBefore));
+    const today = startOfDay(new Date());
+    const day = d < today ? today : d;
+    return new Date(day.getTime() + 9 * 3600000).toISOString();
+  };
+
+  const run = async (fn) => {
+    setBusy(true); setError("");
+    try { await fn(); await plan.reload(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const add = () => {
+    const t = title.trim();
+    if (!t) return;
+    run(async () => {
+      await plan.add({ title: t, memberId: who || null, eventId, dueAt: dueFor(0) });
+      setTitle("");
+    });
+  };
+
+  const draftWithJade = async () => {
+    setDrafting(true); setError("");
+    try {
+      const r = await plan.draft(eventId);
+      setIdeas(r.tasks || []);
+      setKeep(new Set((r.tasks || []).map((_, i) => i)));
+    } catch (e) { setError(e.message); }
+    finally { setDrafting(false); }
+  };
+
+  const addKept = () => run(async () => {
+    const chosen = ideas.filter((_, i) => keep.has(i));
+    for (const t of chosen) {
+      await plan.add({ title: t.title, memberId: who || null, eventId, dueAt: dueFor(t.daysBefore) });
+    }
+    setIdeas(null); setKeep(new Set());
+  });
+
+  const done = tasks.filter((t) => t.status === "DONE").length;
+
+  if (!open) {
+    return (
+      <div className="plan-section is-empty">
+        <button type="button" className="chip-button" onClick={() => setOpen(true)}>
+          + Make it a plan (add tasks)
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="plan-section">
+      <div className="plan-head">
+        <strong>Plan</strong>
+        <span>{tasks.length ? `${done} of ${tasks.length} done` : "No tasks yet"}</span>
+      </div>
+
+      {tasks.length > 0 && (
+        <ul className="plan-tasks">
+          {tasks.map((t) => (
+            <li key={t.id} className={t.status === "DONE" ? "is-done" : ""}>
+              <label>
+                <input type="checkbox" checked={t.status === "DONE"} disabled={busy}
+                       onChange={() => run(() => plan.toggle(t))} />
+                <span>{t.title}</span>
+              </label>
+              <small>{t.member?.name || "Anyone"}{t.dueAt ? ` · by ${fmt(new Date(t.dueAt), { weekday: "short", day: "numeric", month: "short" })}` : ""}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="plan-add">
+        <input value={title} placeholder="Add a task, e.g. Book the DJ"
+               onChange={(e) => setTitle(e.target.value)}
+               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+        <select value={who ?? ""} onChange={(e) => setWho(e.target.value ? Number(e.target.value) : "")}>
+          <option value="">Anyone</option>
+          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+        <button type="button" className="chip-button" onClick={add} disabled={busy || !title.trim()}>Add</button>
+      </div>
+
+      {ideas ? (
+        <div className="plan-ideas">
+          <p className="sheet-note">Keep the ones you want:</p>
+          {ideas.length === 0 && <p className="sheet-note">Nothing new to suggest.</p>}
+          {ideas.map((t, i) => (
+            <label key={i} className="plan-idea">
+              <input type="checkbox" checked={keep.has(i)}
+                     onChange={() => setKeep((k) => { const n = new Set(k); n.has(i) ? n.delete(i) : n.add(i); return n; })} />
+              <span>{t.title}</span>
+              {t.daysBefore != null && <small>{t.daysBefore === 0 ? "on the day" : `${t.daysBefore} day${t.daysBefore === 1 ? "" : "s"} before`}</small>}
+            </label>
+          ))}
+          <div className="plan-idea-actions">
+            <button type="button" className="chip-button" onClick={() => setIdeas(null)} disabled={busy}>Discard</button>
+            <button type="button" className="calendar-add-item" onClick={addKept} disabled={busy || keep.size === 0}>
+              {busy ? "Adding…" : `Add ${keep.size} task${keep.size === 1 ? "" : "s"}`}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="chip-button plan-draft" onClick={draftWithJade} disabled={drafting}>
+          {drafting ? "Thinking…" : `✨ Draft tasks with ${aName()}`}
+        </button>
+      )}
+
+      {error && <div className="alert">{error}</div>}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ phone parts */
 
 /* One row of the phone agenda - used by Day and by the Week list. */
 function AgendaRow({ e, onOpen }) {
   const s = new Date(e.startsAt), t = new Date(e.endsAt);
   return (
-    <li className={`agenda-row ${personClass(e.member)} ${e.isTask ? "is-task" : ""} ${e.status === "DONE" ? "is-done" : ""}`}
+    <li className={`agenda-row ${personClass(e.member)} ${e.isTask ? "is-task" : ""} ${e.status === "DONE" ? "is-done" : ""} ${e.plan ? "is-plan" : ""}`}
         onClick={() => onOpen(e)}>
       <span className="agenda-time">{e.allDay ? "All day" : hhmm(s)}</span>
       <span className="agenda-bar" />
       <div className="agenda-body">
-        <strong>{e.title}</strong>
+        <strong>{e.title}{e.plan && <> <PlanBadge plan={e.plan} /></>}</strong>
         <small>
           {[e.isTask ? (e.status === "DONE" ? "Done" : e.dueOnly ? "Due" : "To do")
                      : e.allDay ? null : `until ${hhmm(t)}`,

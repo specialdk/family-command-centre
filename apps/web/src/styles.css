@@ -9281,3 +9281,44 @@ button.calendar-card { display: block; width: 100%; text-align: left; border: 0;
 .month-cell.is-drop-target { outline: 2px dashed color-mix(in srgb, var(--navy) 45%, transparent); outline-offset: -4px; cursor: copy; }
 .day-content.is-drop-target:hover,
 .month-cell.is-drop-target:hover { background: color-mix(in srgb, var(--navy) 8%, transparent); }
+
+/* ---------------------------------------------------------------- plans
+   An event with its own task list. Gold, so it stands out from every
+   person's colour; the person's colour still shows underneath. */
+:root { --plan:#e0a100; --plan-soft:#fff4d1; }
+.is-plan { box-shadow: inset 0 0 0 2px var(--plan) !important; }
+.agenda-row.is-plan { box-shadow: inset 3px 0 0 var(--plan) !important; background: var(--plan-soft); }
+.plan-badge {
+  display:inline-block; margin-left:4px; padding:1px 6px; border-radius:999px;
+  background:var(--plan); color:#1c1600; font-size:10px; font-weight:700;
+  line-height:1.5; white-space:nowrap; vertical-align:middle; letter-spacing:.02em;
+}
+.plan-badge.is-complete { background:#2fb67c; color:#fff; }
+.calendar-card .plan-badge { margin:4px 0 0; align-self:flex-start; }
+
+.plan-section {
+  margin:14px 0 4px; padding:12px; border-radius:14px;
+  background:var(--plan-soft); border:1px solid #f1d27a;
+}
+.plan-section.is-empty { background:none; border:1px dashed var(--line); padding:8px 10px; }
+.plan-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+.plan-head strong { font-size:15px; }
+.plan-head span { color:var(--muted); font-size:13px; }
+.plan-tasks { list-style:none; margin:0 0 10px; padding:0; display:grid; gap:6px; max-height:240px; overflow:auto; }
+.plan-tasks li { display:flex; justify-content:space-between; align-items:center; gap:8px;
+  background:#fff; border-radius:10px; padding:7px 10px; }
+.plan-tasks li label { display:flex; align-items:center; gap:8px; margin:0; font-weight:600; flex:1; min-width:0; }
+.plan-tasks li label input { width:auto; margin:0; }
+.plan-tasks li small { color:var(--muted); white-space:nowrap; }
+.plan-tasks li.is-done span { text-decoration:line-through; color:var(--muted); }
+.plan-add { display:flex; gap:6px; margin-bottom:8px; }
+.plan-add input { flex:1; min-width:0; margin:0; }
+.plan-add select { width:auto; max-width:120px; margin:0; }
+.plan-add .chip-button { flex:none; }
+.plan-draft { width:100%; }
+.plan-ideas { display:grid; gap:6px; }
+.plan-idea { display:flex; align-items:center; gap:8px; background:#fff; border-radius:10px; padding:7px 10px; margin:0; font-weight:600; }
+.plan-idea input { width:auto; margin:0; }
+.plan-idea span { flex:1; }
+.plan-idea small { color:var(--muted); font-weight:400; white-space:nowrap; }
+.plan-idea-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:4px; }
