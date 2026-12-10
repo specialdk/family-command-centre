@@ -116,6 +116,46 @@ const WRITE_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }
 ];
+WRITE_TOOLS.push(
+  {
+    name: "complete_task",
+    title: "Tick off a task",
+    description:
+      "Mark an existing task as done (or not done again, with undo). Find it with get_tasks first and " +
+      "pass its task_id; a title works when it matches only one open task.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "number", description: "The number shown as [task N] by get_tasks" },
+        title: { type: "string", description: "Only if there is no task_id" },
+        undo: { type: "boolean", description: "true to put a done task back to not done" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "update_task",
+    title: "Change a task",
+    description:
+      "Change an existing task: rename it, give it to someone else, change when it's due or when it's " +
+      "planned, or change its notes. Find it with get_tasks first and pass its task_id. Only the fields " +
+      "given change; pass an empty string to clear a date.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "number", description: "The number shown as [task N] by get_tasks" },
+        title: { type: "string", description: "Only if there is no task_id - the task's current title" },
+        new_title: { type: "string" },
+        person: { type: "string", description: "First name to give it to, or \"nobody\"" },
+        due_date: { type: "string", description: "YYYY-MM-DD, or empty to clear" },
+        do_date: { type: "string", description: "YYYY-MM-DD it's planned for, or empty to clear" },
+        do_time: { type: "string", description: "HH:MM, 24 hour, with do_date" },
+        notes: { type: "string" }
+      }
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  }
+);
 const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS];
 
 export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d) }) {
@@ -245,7 +285,7 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
     });
     if (!tasks.length) return `No ${include_done ? "" : "open "}tasks${who ? ` for ${who.name}` : ""}.`;
     return tasks.map((t) =>
-      `- ${t.status === "DONE" ? "[done] " : ""}${t.title} (${t.member?.name || "unallocated"})` +
+      `- [task ${t.id}] ${t.status === "DONE" ? "[done] " : ""}${t.title} (${t.member?.name || "unallocated"})` +
       `${t.dueAt ? ` - due ${fmtDay(t.dueAt)}` : t.scheduledFor ? ` - ${fmtDay(t.scheduledFor)} ${fmtTime(t.scheduledFor)}` : ""}`
     ).join("\n");
   }
@@ -320,7 +360,97 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
       `${member ? ` for ${member.name}` : " for the family"}. The family has been told.`;
   }
 
+  /* The one task meant: by id, or by a title that matches only one. */
+  async function findTask(a, { openOnly = true } = {}) {
+    if (a.task_id !== undefined && a.task_id !== null && a.task_id !== "") {
+      const t = await prisma.task.findUnique({ where: { id: Number(a.task_id) }, include: { member: true } });
+      return t ? { task: t } : { error: `There is no task ${a.task_id}.` };
+    }
+    const needle = String(a.title || "").trim().toLowerCase();
+    if (!needle) return { error: "Say which task - its task_id from get_tasks, or its title." };
+    const pool = await prisma.task.findMany({ where: openOnly ? { status: "OPEN" } : {}, include: { member: true }, take: 300 });
+    const exact = pool.filter((t) => t.title.trim().toLowerCase() === needle);
+    const partial = pool.filter((t) => t.title.toLowerCase().includes(needle));
+    const hits = exact.length ? exact : partial;
+    if (hits.length === 1) return { task: hits[0] };
+    if (!hits.length) return { error: `No ${openOnly ? "open " : ""}task matches "${a.title}".` };
+    return { error: `More than one task matches: ${hits.slice(0, 5).map((t) => `[task ${t.id}] ${t.title}`).join("; ")}. Which one?` };
+  }
+
+  const describe = (t) =>
+    `[task ${t.id}] ${t.title} (${t.member?.name || "unallocated"}) - ${t.status === "DONE" ? "done" : "not done"}` +
+    `${t.dueAt ? `, due ${fmtDay(t.dueAt)}` : ""}${t.scheduledFor ? `, planned ${fmtDay(t.scheduledFor)} ${fmtTime(t.scheduledFor)}` : ""}`;
+
+  async function completeTask(a, me) {
+    const found = await findTask(a, { openOnly: !a.undo });
+    if (found.error) return found.error;
+    const status = a.undo ? "OPEN" : "DONE";
+    const task = await prisma.task.update({
+      where: { id: found.task.id },
+      data: { status, completedAt: status === "DONE" ? new Date() : null },
+      include: { member: true }
+    });
+    await prisma.activityLog.create({
+      data: { action: a.undo ? "task.reopen" : "task.done", entity: "Task", entityId: task.id, memberId: me.id, detail: { via: "chatgpt" } }
+    }).catch(() => {});
+    // Ticking off your own is your business; someone else's, they should hear about.
+    if (task.memberId && task.memberId !== me.id) {
+      await notify({
+        title: `${task.title} was ${a.undo ? "put back on the list" : "ticked off"}`,
+        body: `${task.member?.name || ""}'s. By ${me.name} through ChatGPT.`,
+        kind: "CHANGE", authorId: me.id, entity: "TASK", entityId: task.id
+      });
+    }
+    return `${a.undo ? "Put back" : "Done"}: ${describe(task)}`;
+  }
+
+  async function updateTask(a, me) {
+    const found = await findTask(a, { openOnly: false });
+    if (found.error) return found.error;
+    const before = found.task;
+    const data = {};
+    if (a.new_title !== undefined && String(a.new_title).trim()) data.title = String(a.new_title).trim().slice(0, 200);
+    if (a.notes !== undefined) data.notes = String(a.notes || "").slice(0, 2000) || null;
+    if (a.person !== undefined) {
+      if (/^(nobody|no one|none|unallocated)$/i.test(String(a.person).trim())) data.memberId = null;
+      else {
+        const m = await findPerson(a.person);
+        if (!m) return `There is nobody called ${a.person} in this family.`;
+        data.memberId = m.id;
+      }
+    }
+    if (a.due_date !== undefined) {
+      if (a.due_date === "" || a.due_date === null) data.dueAt = null;
+      else if (ymd(a.due_date)) data.dueAt = new Date(`${a.due_date}T09:00:00`);
+      else return "due_date must be YYYY-MM-DD, or empty to clear it.";
+    }
+    if (a.do_date !== undefined) {
+      if (a.do_date === "" || a.do_date === null) data.scheduledFor = null;
+      else if (ymd(a.do_date)) data.scheduledFor = new Date(`${a.do_date}T${hhmm(a.do_time) || "09:00"}:00`);
+      else return "do_date must be YYYY-MM-DD, or empty to clear it.";
+    } else if (a.do_time !== undefined && before.scheduledFor && hhmm(a.do_time)) {
+      const d = new Intl.DateTimeFormat("en-CA", { timeZone: familyTz }).format(before.scheduledFor);
+      data.scheduledFor = new Date(`${d}T${hhmm(a.do_time)}:00`);
+    }
+    if (!Object.keys(data).length) return "Nothing to change - say what should be different.";
+    const task = await prisma.task.update({ where: { id: before.id }, data, include: { member: true } });
+    await prisma.activityLog.create({
+      data: { action: "task.update", entity: "Task", entityId: task.id, memberId: me.id, detail: { via: "chatgpt", fields: Object.keys(data) } }
+    }).catch(() => {});
+    const forSomeoneElse = (task.memberId && task.memberId !== me.id) || (before.memberId && before.memberId !== me.id);
+    if (forSomeoneElse || "memberId" in data || "scheduledFor" in data) {
+      await notify({
+        title: `${task.title} was changed`,
+        body: `${task.member ? `${task.member.name}'s. ` : ""}By ${me.name} through ChatGPT.`,
+        kind: "CHANGE", authorId: me.id, entity: "TASK", entityId: task.id
+      });
+    }
+    return `Changed: ${describe(task)}`;
+  }
+
   async function callTool(name, args, me) {
+    if (name === "complete_task") return completeTask(args, me);
+    if (name === "update_task") return updateTask(args, me);
     if (name === "add_task") return addTask(args, me);
     if (name === "add_event") return addEvent(args, me);
     if (name === "get_schedule") return getSchedule(args);
@@ -345,8 +475,9 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
           serverInfo: { name: "family-command-centre", title: "Family Command Centre", version: "0.1.0" },
           instructions:
             `You are connected to the family's own app as ${me.name}. You can see the calendar, tasks ` +
-            "and family, find free time, and add tasks and calendar events (adding only - not editing or " +
-            "deleting). Confirm the details with the person before adding anything. " +
+            "and family, find free time, add tasks and calendar events, and tick off or change tasks " +
+            "(nothing can be deleted, and events cannot be changed yet). Use get_tasks to find a task's " +
+            "number before changing it. Confirm the details with the person before changing anything. " +
             `Dates are in the family's time zone (${familyTz}); today is ${todayStr()}.`
         });
       }
