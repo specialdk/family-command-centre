@@ -38,6 +38,9 @@ const APP_PASSWORD = process.env.APP_PASSWORD || "change-me";
    address the phone actually used, which a passkey is bound to. */
 if (PROD) app.set("trust proxy", true);
 app.use(express.json({ limit: "1mb" }));
+/* Tells every screen which time zone the family lives in, so a browser in
+   another zone still shows events on the family's day (see web/src/familytime.js). */
+app.use("/api", (_req, res, next) => { res.set("X-Family-TZ", process.env.TZ); next(); });
 app.use(cookieParser());
 
 if (!PROD) {

@@ -3,6 +3,7 @@ import { aName } from "./assistant.js";
 import { canListen, canSpeak, listen, primeSpeech, speak, stopSpeaking } from "./voice.js";
 import { canTalk, startConversation } from "./realtime.js";
 import { lastWhere, locate, whereSoon } from "./location.js";
+import { setFamilyTz, fromServer, toServer } from "./familytime.js";
 
 /* Jade's sheet, built to the design already in Rhian's stylesheet rather than
    invented: .assistant-sheet, the 76px .listen-orb with its listening pulse,
@@ -18,11 +19,12 @@ const api = async (path, body) => {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify(body)
+    body: JSON.stringify(toServer(body))
   });
+  setFamilyTz(res.headers.get("X-Family-TZ"));
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Jade could not answer just now.");
-  return data;
+  return fromServer(data);
 };
 
 const APPLY_LABEL = {

@@ -14,6 +14,7 @@ import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeTo
 import SignIn, { PasskeysCard } from "./SignIn.jsx";
 import { canPasskey, hasLocalPasskey, passkeyError, passkeySignIn } from "./passkey.js";
 import { aName, setAssistant, VOICES } from "./assistant.js";
+import { setFamilyTz, fromServer, bodyToServer } from "./familytime.js";
 /* Line icons for the sidebar in the "clean" desktop theme (theme-clean.css);
    the classic theme keeps showing the emoji. */
 import { House, CalendarDays, CircleCheck, Lightbulb, UtensilsCrossed, Inbox, Wallet, TrendingUp, CircleHelp, Upload } from "lucide-react";
@@ -58,8 +59,10 @@ const api = async (url, options = {}) => {
   const res = await fetch(url, {
     credentials: "include",
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options
+    ...options,
+    body: bodyToServer(options.body)
   });
+  setFamilyTz(res.headers.get("X-Family-TZ"));
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     /* The server no longer knows who this is (signed out elsewhere, or the
@@ -67,7 +70,7 @@ const api = async (url, options = {}) => {
     if (res.status === 401 && body.who) window.dispatchEvent(new Event("fcc-who"));
     throw new Error(body.error || `Request failed (${res.status})`);
   }
-  return res.json();
+  return fromServer(await res.json());
 };
 
 const timeOf = (v) => v
