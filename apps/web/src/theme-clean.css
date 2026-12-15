@@ -20,6 +20,10 @@
 @font-face { font-family: "FCC Sans"; font-weight: 651 1000; font-display: swap;
   src: url("https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-600-normal.woff2") format("woff2"); }
 
+/* Sidebar line icons exist in the markup but stay hidden unless the clean
+   theme is on at desktop width. */
+.nav-line-icon { display: none; }
+
 @media (min-width: 901px) {
 
   /* ---- Tokens --------------------------------------------------------- */
@@ -128,7 +132,6 @@
   html.theme-clean .nav-rail nav .today-nav > span {
     background: transparent !important;
     width: 36px !important; height: 36px !important; font-size: 22px !important;
-    filter: grayscale(1) opacity(.7) !important;
   }
   html.theme-clean .nav-rail nav button small,
   html.theme-clean .nav-rail nav .today-nav small {
@@ -142,8 +145,12 @@
     background: var(--clean-accent-soft) !important;
     color: var(--clean-accent) !important;
   }
-  html.theme-clean .nav-rail nav button.active > span,
-  html.theme-clean .nav-rail nav .today-nav.active > span { filter: none !important; }
+  /* Line icons replace the emoji; they take the button's colour (grey, or
+     blue on the current page), so no filter is needed. */
+  html.theme-clean .nav-rail nav button > span,
+  html.theme-clean .nav-rail nav .today-nav > span { filter: none !important; }
+  html.theme-clean .nav-rail .nav-emoji { display: none; }
+  html.theme-clean .nav-rail .nav-line-icon { display: block; color: currentColor; }
   html.theme-clean .nav-rail nav button.active:before {
     display: block !important; background: var(--clean-accent) !important; left: -9px !important;
   }

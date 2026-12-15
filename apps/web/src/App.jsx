@@ -14,20 +14,23 @@ import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeTo
 import SignIn, { PasskeysCard } from "./SignIn.jsx";
 import { canPasskey, hasLocalPasskey, passkeyError, passkeySignIn } from "./passkey.js";
 import { aName, setAssistant, VOICES } from "./assistant.js";
+/* Line icons for the sidebar in the "clean" desktop theme (theme-clean.css);
+   the classic theme keeps showing the emoji. */
+import { House, CalendarDays, CircleCheck, Lightbulb, UtensilsCrossed, Inbox, Wallet, TrendingUp, CircleHelp, Upload } from "lucide-react";
 
 /* Nav mirrors Rhian's prototype. `ready` marks modules the API can serve today;
    the rest render an honest placeholder rather than fake data. */
 const NAV = [
-  { key: "today",       emoji: "🏠",        label: "Home",        ready: true, today: true, primary: true },
-  { key: "calendar",    emoji: "🗓️",        label: "Calendar",    ready: true, primary: true },
-  { key: "tasks",       emoji: "✅",        label: "Tasks",       ready: true, primary: true },
-  { key: "ideas",       emoji: "💡",        label: "Ideas",       ready: true },
-  { key: "meals",       emoji: "🍽️",        label: "Meals & Shopping", short: "Meals", ready: true, primary: true },
-  { key: "inputs",      emoji: "📥",        label: "Inputs",      parentOnly: true },
-  { key: "finances",    emoji: "💰",        label: "Finances",    parentOnly: true },
-  { key: "investments", emoji: "📈",        label: "Investments", parentOnly: true },
-  { key: "how",         emoji: "?",         label: "How do I" },
-  { key: "uploads",     emoji: "＋",        label: "Uploads" }
+  { key: "today",       emoji: "🏠",        label: "Home",        Icon: House,        ready: true, today: true, primary: true },
+  { key: "calendar",    emoji: "🗓️",        label: "Calendar",    Icon: CalendarDays,    ready: true, primary: true },
+  { key: "tasks",       emoji: "✅",        label: "Tasks",       Icon: CircleCheck,       ready: true, primary: true },
+  { key: "ideas",       emoji: "💡",        label: "Ideas",       Icon: Lightbulb,       ready: true },
+  { key: "meals",       emoji: "🍽️",        label: "Meals & Shopping", Icon: UtensilsCrossed, short: "Meals", ready: true, primary: true },
+  { key: "inputs",      emoji: "📥",        label: "Inputs",      Icon: Inbox,      parentOnly: true },
+  { key: "finances",    emoji: "💰",        label: "Finances",    Icon: Wallet,    parentOnly: true },
+  { key: "investments", emoji: "📈",        label: "Investments", Icon: TrendingUp, parentOnly: true },
+  { key: "how",         emoji: "?",         label: "How do I", Icon: CircleHelp },
+  { key: "uploads",     emoji: "＋",        label: "Uploads", Icon: Upload }
 ];
 
 /* Not in NAV: Settings is reached from the cog, not the rail. It is where
@@ -341,7 +344,10 @@ export default function App() {
                 onClick={() => setTab(item.key)}
                 title={item.label}
               >
-                <span>{item.emoji}</span>
+                <span>
+                  <span className="nav-emoji">{item.emoji}</span>
+                  {item.Icon && <item.Icon className="nav-line-icon" size={20} strokeWidth={1.75} aria-hidden="true" />}
+                </span>
                 <small>{item.short || item.label}</small>
                 {!item.today && <i className="nav-grip">⋮⋮</i>}
               </button>
