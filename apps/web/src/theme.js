@@ -1,10 +1,12 @@
-/* Look-and-feel switch (desktop). Add ?theme=clean or ?theme=classic to the
-   address once; the choice is remembered on this device. Default: classic. */
+/* Look-and-feel switch. Clean is the default (from 15 Dec 2026). To see the
+   old look on one device, open the address once with ?theme=classic; to go
+   back, ?theme=clean. The choice is remembered on that device. */
 const KEY = "fcc-theme";
 try {
   const asked = new URLSearchParams(location.search).get("theme");
   if (asked === "clean" || asked === "classic") localStorage.setItem(KEY, asked);
-  if (localStorage.getItem(KEY) === "clean") document.documentElement.classList.add("theme-clean");
+  if (localStorage.getItem(KEY) !== "classic") document.documentElement.classList.add("theme-clean");
 } catch {
-  /* storage blocked: stay on classic */
+  /* storage blocked: use the default */
+  document.documentElement.classList.add("theme-clean");
 }
