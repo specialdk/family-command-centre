@@ -45,7 +45,7 @@ const ESCALATE_MINS = 60;
 // Each stage is logged as its own row in ReminderLog, keyed by the task's
 // time plus a few milliseconds, so one task can be reminded, nudged and
 // escalated once each without changing the table.
-const STAGE_MS = { remind: 0, nudge: 1, escalate: 2, eve: 3, morning: 4 };
+const STAGE_MS = { remind: 0, nudge: 1, escalate: 2, eve: 3, morning: 4, plan: 5 };
 const MAX_LEAD = 1440; // one day
 export const NO_REMINDER = -1;
 
@@ -165,6 +165,11 @@ export function createReminders({ prisma, push, familyTz }) {
         status: "OPEN",
         recurrenceRule: null,
         memberId: { not: null },
+        /* A plan's tasks get no reminder of their own - the plan's owner gets
+           one "your plan needs attention" a day instead (below). */
+        eventId: null,
+        parentId: null,
+        AND: [{ OR: [{ ideaId: null }, { idea: { isPlan: false } }] }],
         OR: [
           { scheduledFor: { gte: since, lte: horizon } },
           { scheduledFor: null, dueAt: { gte: since, lte: horizon } },
@@ -214,6 +219,57 @@ export function createReminders({ prisma, push, familyTz }) {
       }
     }
 
+    /* Plans: one nudge a day at 8 am to whoever owns the plan, when any of
+       its open tasks or sub-tasks are due by the end of today. A big plan
+       (Christmas dinner, thirty items) is the owner's to work through in the
+       planning window, so it does not ping item by item. */
+    const dayStart = (d) => new Date(d.getTime() - minutesOfDay(d) * MIN - (d.getSeconds() * 1000 + d.getMilliseconds()));
+    const today = dayStart(to);
+    const planAt = new Date(today.getTime() + 8 * 60 * MIN);
+    if (inWindow(planAt)) {
+      const endOfToday = new Date(today.getTime() + 1440 * MIN);
+      const pending = await prisma.task.findMany({
+        where: {
+          status: "OPEN",
+          OR: [{ dueAt: { lt: endOfToday } }, { scheduledFor: { lt: endOfToday } }],
+          AND: [{ OR: [
+            { eventId: { not: null } },
+            { idea: { isPlan: true } },
+            { parent: { OR: [{ eventId: { not: null } }, { idea: { isPlan: true } }] } },
+          ] }],
+        },
+        include: {
+          event: true, idea: true,
+          parent: { include: { event: true, idea: true } },
+        },
+      });
+      const plans = new Map();
+      for (const t of pending) {
+        const event = t.event || t.parent?.event || null;
+        const idea = event ? null : (t.idea || t.parent?.idea || null);
+        if (!event && !idea) continue;
+        const key = event ? `e${event.id}` : `i${idea.id}`;
+        const p = plans.get(key) || {
+          type: event ? "EVENT" : "TASK",
+          // An undated plan has no event; its idea id is kept negative so it
+          // cannot collide with a real task in the reminder log.
+          itemId: event ? event.id : -idea.id,
+          url: event ? `/?plan=event-${event.id}` : `/?plan=idea-${idea.id}`,
+          title: (event || idea).title,
+          owners: event ? (event.memberId ? [event.memberId] : parents) : (idea.authorId ? [idea.authorId] : parents),
+          count: 0,
+        };
+        p.count++;
+        plans.set(key, p);
+      }
+      for (const p of plans.values()) {
+        out.push({
+          type: p.type, itemId: p.itemId, title: p.title, location: null, start: today,
+          sendAt: planAt, due: true, stage: "plan", count: p.count, url: p.url, memberIds: p.owners,
+        });
+      }
+    }
+
     return out.sort((a, b) => a.sendAt - b.sendAt);
   }
 
@@ -222,8 +278,15 @@ export function createReminders({ prisma, push, familyTz }) {
   /// "In 30 minutes · at 4:30 pm · Oval 3". Worked out from the real time
   /// left, so a reminder held over quiet hours does not say "in 30 minutes".
   function payloadFor(r, now) {
-    const url = r.type === "TASK" ? `/?task=${r.itemId}` : `/?event=${r.itemId}`;
+    const url = r.url || (r.type === "TASK" ? `/?task=${r.itemId}` : `/?event=${r.itemId}`);
     const tag = `rem-${r.stage || "remind"}-${r.type}-${r.itemId}-${r.start.toISOString()}`;
+    if (r.stage === "plan") {
+      return {
+        title: `${r.title}: needs attention`,
+        body: `${r.count} item${r.count === 1 ? "" : "s"} due or overdue. Open the plan to work through ${r.count === 1 ? "it" : "them"}.`,
+        url, tag,
+      };
+    }
     if (r.stage === "eve") {
       return { title: `Tomorrow: ${r.title}`, body: "Due tomorrow. Done already, or when will you do it?", url, tag };
     }

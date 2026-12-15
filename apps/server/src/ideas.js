@@ -383,7 +383,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
     const viewer = await member(req.query.viewer);
     const ideas = await visibleIdeas(viewer);
     res.json(ideas.map((i) => ({
-      id: i.id, title: i.title, shortLine: i.shortLine, status: i.status, visibility: i.visibility,
+      id: i.id, title: i.title, shortLine: i.shortLine, status: i.status, visibility: i.visibility, isPlan: i.isPlan,
       authorId: i.authorId, author: i.author ? { id: i.author.id, name: i.author.name, initials: i.author.initials } : null,
       taskCount: i._count.tasks, entryCount: i._count.entries, updatedAt: i.updatedAt, createdAt: i.createdAt
     })));

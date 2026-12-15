@@ -83,7 +83,7 @@ function monthMatrix(cursor) {
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
 
-export default function Calendar({ events, tasks = [], allTasks = [], plan = null, members, calendars, viewer, onCreate, onUpdate, onDelete, onToggleTask, onOpenTask, onSchedule, headerExtra = null }) {
+export default function Calendar({ events, tasks = [], allTasks = [], plan = null, onOpenPlan = null, members, calendars, viewer, onCreate, onUpdate, onDelete, onToggleTask, onOpenTask, onSchedule, headerExtra = null }) {
   const [cursor, setCursor] = useState(() => startOfDay(new Date()));
   /* Seven columns do not fit a phone, so open on Day there. Read once at
      mount; after that the view is whatever the person chose. */
@@ -338,7 +338,7 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
         <EventSheet
           draft={draft} setDraft={setDraft} members={members} calendars={calendars}
           onCancel={() => setDraft(null)} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete}
-          allTasks={allTasks} plan={plan} viewer={viewer}
+          allTasks={allTasks} plan={plan} viewer={viewer} onOpenPlan={onOpenPlan}
         />
       )}
     </div>
@@ -802,7 +802,7 @@ function Recurrence({ draft, set }) {
 const toTime = (mins) => `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 const fromTime = (s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 
-function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, onUpdate, onDelete, allTasks = [], plan = null, viewer = null }) {
+function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, onUpdate, onDelete, allTasks = [], plan = null, viewer = null, onOpenPlan = null }) {
   const [busy, setBusy]   = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -906,7 +906,8 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
 
         {editing && plan && (
           <PlanSection eventId={draft.id} draft={draft} members={members} viewer={viewer}
-                       tasks={allTasks.filter((t) => t.eventId === draft.id)} plan={plan} />
+                       tasks={allTasks.filter((t) => t.eventId === draft.id)} plan={plan}
+                       onOpenPlan={onOpenPlan ? () => { onCancel?.(); onOpenPlan(draft.id); } : null} />
         )}
 
         {draft.isSeries && (
@@ -959,7 +960,7 @@ function PlanBadge({ plan, short = false }) {
 /* Inside an event: its task list. Empty, it is a plain event with one
    button to make it a plan. Tasks added here are ordinary tasks - they show
    in Tasks and remind people as usual - they just know which event they are for. */
-function PlanSection({ eventId, draft, members, viewer, tasks: given, plan }) {
+function PlanSection({ eventId, draft, members, viewer, tasks: given, plan, onOpenPlan = null }) {
   /* In the order the person set with the arrows; oldest first otherwise. */
   const tasks = [...given].sort((a, b) => (a.position - b.position) || (new Date(a.createdAt) - new Date(b.createdAt)));
   const [open, setOpen]       = useState(tasks.length > 0);
@@ -1060,6 +1061,12 @@ function PlanSection({ eventId, draft, members, viewer, tasks: given, plan }) {
       <div className="plan-head">
         <strong>Plan</strong>
         <span>{tasks.length ? `${done} of ${tasks.length} done` : "No tasks yet"}</span>
+        {onOpenPlan && (
+          <button type="button" className="chip-button" style={{ marginLeft: "auto" }} onClick={onOpenPlan}
+                  title="Open the full plan: sub-tasks, notes and order">
+            Open planning window
+          </button>
+        )}
       </div>
 
       {tasks.length > 0 && (

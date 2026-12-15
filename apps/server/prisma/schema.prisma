@@ -235,6 +235,12 @@ model Task {
   /// dinner. Deleting the event leaves the task in the list, unattached.
   eventId      Int?
   event        Event?    @relation("PlanTasks", fields: [eventId], references: [id], onDelete: SetNull)
+  /// A plan's third level: a sub-task under one of the plan's tasks (e.g.
+  /// "Dessert" under "Menu"). Only one level deep - a sub-task never has its
+  /// own sub-tasks. Deleting the task deletes its sub-tasks.
+  parentId     Int?
+  parent       Task?     @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  children     Task[]    @relation("Subtasks")
   recurrenceRule String?
   position       Int     @default(0)
 
@@ -251,6 +257,7 @@ model Task {
   @@index([memberId, status])
   @@index([scheduledFor])
   @@index([eventId])
+  @@index([parentId])
 }
 
 // ------------------------------------------------- kept, lightly extended
@@ -452,6 +459,9 @@ model Idea {
   summary    String?
   status     IdeaStatus     @default(NEW)
   visibility IdeaVisibility @default(FAMILY)
+  /// A plan with no date yet (e.g. talked through in the car). Its tasks
+  /// hang off the idea until it is given a date and becomes a Plan event.
+  isPlan     Boolean        @default(false)
   authorId   Int?
   author     FamilyMember?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
   createdAt  DateTime       @default(now())

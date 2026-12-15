@@ -77,7 +77,7 @@ const numButton = (hot, active) => ({
   color: active ? "#fff" : hot ? "var(--coral)" : "var(--ink)",
 });
 
-export default function TasksBoard({ tasks, members, viewer, everyone, onOpen, onToggle, onAdd, scopeToggle = null }) {
+export default function TasksBoard({ tasks, members, viewer, everyone, onOpen, onToggle, onAdd, scopeToggle = null, plans = [], onOpenPlan }) {
   const phone = usePhone();
   const [filter, setFilter] = useState(null);   // { memberId, group } - either may be undefined
   /* Who has a phone set up for reminders. A reminder to someone with no
@@ -230,6 +230,28 @@ export default function TasksBoard({ tasks, members, viewer, everyone, onOpen, o
           </p>
         )}
       </section>
+
+      {/* ---------------- plans ----------------
+          A plan's tasks are worked through in its planning window, so each
+          plan is a single line here rather than a pile of tasks. */}
+      {plans.length > 0 && (
+        <section className="agenda-card plan-lines">
+          <div className="section-title"><h2>Plans</h2></div>
+          <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+            {plans.map((l) => (
+              <button key={l.key} type="button" className="plan-line" onClick={() => onOpenPlan?.(l.key)}>
+                <span className="plan-line-title">{l.title}</span>
+                <span className="plan-line-meta">
+                  {l.when ? new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short" }).format(new Date(l.when)) : "No date yet"}
+                  {" · "}{l.done} of {l.total} done
+                  {l.due > 0 && <strong className="plan-line-due"> · {l.due} need{l.due === 1 ? "s" : ""} attention</strong>}
+                </span>
+                <span aria-hidden="true" style={{ color: "#c3c7d0" }}>›</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ---------------- the list ---------------- */}
       {showDone ? (

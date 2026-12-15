@@ -13,7 +13,7 @@
 
    Minimal Streamable HTTP: JSON-RPC over POST, plain JSON replies, no
    sessions to keep. Treat a person's link like a password. */
-import { findPlanEvent, shiftPlanTasks } from "./plans.js";
+import { findPlanEvent, shiftPlanTasks, PLAN_TOOLS } from "./plans.js";
 import { reduceEvents, WITH_VISIBILITY } from "./visibility.js";
 import { expandEvents } from "../../web/src/rrule.js";
 
@@ -293,9 +293,9 @@ const IDEA_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }
 ];
-const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...IDEA_TOOLS];
+const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...IDEA_TOOLS, ...PLAN_TOOLS];
 
-export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d), ideas = null }) {
+export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whenLabel = (d) => String(d), ideas = null, plans = null }) {
   /* The private link for one person: /mcp/<id>.<signature>. */
   const keyFor = (id) => `${id}.${sign(`mcp:${id}`).slice(0, 40)}`;
   async function personFromKey(key) {
@@ -432,7 +432,12 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
     const who = person ? await findPerson(person) : null;
     if (person && !who) return `There is nobody called ${person} in this family.`;
     const tasks = await prisma.task.findMany({
-      where: { ...(include_done ? {} : { status: "OPEN" }), ...(who ? { memberId: who.id } : {}) },
+      where: {
+        ...(include_done ? {} : { status: "OPEN" }), ...(who ? { memberId: who.id } : {}),
+        // A plan's tasks and sub-tasks are read with get_plan, not here.
+        eventId: null, parentId: null,
+        OR: [{ ideaId: null }, { idea: { isPlan: false } }]
+      },
       include: { member: true },
       orderBy: [{ status: "asc" }, { dueAt: "asc" }],
       take: 80
@@ -721,6 +726,10 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
       /* Jade's wording asks her to "confirm in a few words"; ChatGPT just needs the fact. */
       return String(r.output || "").replace(/ Confirm it.*$/, "");
     }
+    if (plans && name === "save_plan") return plans.savePlan(args, me);
+    if (plans && name === "get_plan") return plans.getPlanText(args, me);
+    if (plans && name === "add_to_plan") return plans.addToPlan(args, me);
+    if (plans && name === "schedule_plan") return plans.schedulePlanText(args, me);
     if (name === "delete_task") return deleteTask(args, me);
     if (name === "update_event") return updateEvent(args, me);
     if (name === "delete_event") return deleteEvent(args, me);
@@ -752,7 +761,8 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
             `You are connected to the family's own app as ${me.name}. You can see the calendar, tasks ` +
             "and family, find free time, and add, change, tick off and delete tasks and calendar events " +
             "(deleting tasks is for parents only). A calendar event can hold its own tasks (a plan) - pass plan " +
-            "to add_task. The person also has a private ideas board: save_idea when they say \"save this as an " +
+            "to add_task. For anything bigger, save_plan saves a whole plan at once - the plan, its tasks and sub-tasks under " +
+            "each task, three levels and no deeper; get_plan reads one back, add_to_plan adds to one. The person also has a private ideas board: save_idea when they say \"save this as an " +
             "idea\", get_ideas to look back, update_idea to add to one. Use get_tasks or get_schedule to find an item's number " +
             "before changing it. Confirm the details with the person before changing anything, and get a " +
             "clear yes before deleting. " +

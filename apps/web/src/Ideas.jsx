@@ -35,7 +35,7 @@ function Chip({ status }) {
   );
 }
 
-export default function Ideas({ api, viewer, members, version, onTalk }) {
+export default function Ideas({ api, viewer, members, version, onTalk, onOpenPlan = null }) {
   const [ideas, setIdeas] = useState(null);
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState(null);
@@ -53,7 +53,19 @@ export default function Ideas({ api, viewer, members, version, onTalk }) {
       <section className="agenda-card">
         <div className="section-title">
           <h2>Ideas</h2>
-          <button type="button" className="calendar-add-item" onClick={() => onTalk({ mode: "new" })}>🎙 Tell {aName()} an idea</button>
+          <span style={{ display: "flex", gap: 8 }}>
+            {onOpenPlan && (
+              <button type="button" className="calendar-add-item" onClick={async () => {
+                const title = window.prompt("What's the plan called? (e.g. Christmas dinner)");
+                if (!title?.trim()) return;
+                try {
+                  const r = await api("/api/plans/start", { method: "POST", body: JSON.stringify({ title: title.trim() }) });
+                  load(); onOpenPlan(r.ideaId);
+                } catch (e) { setError(e.message); }
+              }}>+ New plan</button>
+            )}
+            <button type="button" className="calendar-add-item" onClick={() => onTalk({ mode: "new" })}>🎙 Tell {aName()} an idea</button>
+          </span>
         </div>
         <p style={{ color: "var(--muted)", margin: "8px 0 0", fontSize: 14 }}>
           Talk it out and {aName()} writes it up. Open a card to add to it, pick it back up, or turn it into tasks.
@@ -81,13 +93,15 @@ export default function Ideas({ api, viewer, members, version, onTalk }) {
             {!collapsed && (
               <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", marginTop: 12 }}>
                 {items.map((i) => (
-                  <button key={i.id} type="button" onClick={() => setOpenId(i.id)}
+                  <button key={i.id} type="button" onClick={() => (i.isPlan && onOpenPlan ? onOpenPlan(i.id) : setOpenId(i.id))}
                     style={{
                       textAlign: "left", cursor: "pointer", border: "1px solid var(--line)", borderRadius: 14,
+                      /* A plan waiting for a date gets the plan's gold edge. */
+                      ...(i.isPlan ? { borderLeft: "3px solid #d4a017" } : {}),
                       background: "#fff", padding: "12px 14px", display: "grid", gap: 6, font: "inherit", color: "var(--ink)"
                     }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
-                      <strong style={{ fontSize: 15 }}>{VIS[i.visibility]?.icon ? `${VIS[i.visibility].icon} ` : ""}{i.title}</strong>
+                      <strong style={{ fontSize: 15 }}>{VIS[i.visibility]?.icon ? `${VIS[i.visibility].icon} ` : ""}{i.title}{i.isPlan ? " · Plan" : ""}</strong>
                       <Chip status={i.status} />
                     </div>
                     <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.4 }}>{i.shortLine}</span>

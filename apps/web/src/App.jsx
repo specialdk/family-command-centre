@@ -9,6 +9,7 @@ import Ideas from "./Ideas.jsx";
 import RecipeBook from "./RecipeBook.jsx";
 import Meals, { recallMealsTab } from "./Meals.jsx";
 import DesktopHome from "./DesktopHome.jsx";
+import PlanWindow from "./PlanWindow.jsx";
 import { TonightCard } from "./MealPlan.jsx";
 import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeToggle, JadeOrb } from "./PhoneHome.jsx";
 import SignIn, { PasskeysCard } from "./SignIn.jsx";
@@ -107,6 +108,7 @@ export default function App() {
   const [jadeIdea, setJadeIdea]     = useState(null);    // { mode: "new" } or { id, title }
   const [ideasVersion, setIdeasVersion] = useState(0);   // bumped so the board re-reads after Jade saves
   const [focusTaskId, setFocusTaskId] = useState(null);  // the task a reminder opened
+  const [planWhich, setPlanWhich] = useState(null);     // the plan open in the planning window: { eventId } or { ideaId }
   const [editingTask, setEditingTask] = useState(null);  // null = closed, {} = new, a task = editing
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -145,7 +147,9 @@ export default function App() {
     const openFrom = (href) => {
       try {
         const q = new URL(href, window.location.origin).searchParams;
-        if (q.get("task")) setFocusTaskId(Number(q.get("task")));
+        const p = /^(event|idea)-(\d+)$/.exec(q.get("plan") || "");
+        if (p) setPlanWhich(p[1] === "event" ? { eventId: Number(p[2]) } : { ideaId: Number(p[2]) });
+        else if (q.get("task")) setFocusTaskId(Number(q.get("task")));
         else if (q.get("event")) setTab("calendar");
       } catch { /* not a link we understand */ }
     };
@@ -268,14 +272,32 @@ export default function App() {
      everyone — that is what makes the Unallocated queue work. */
   const mine = (x) => everyone || !x.memberId || x.memberId === viewer?.id;
 
-  const openTasks = useMemo(() => (data?.tasks || []).filter((t) => t.status === "OPEN" && mine(t)), [data, viewer, everyone]);
-  const doneTasks = useMemo(() => (data?.tasks || []).filter((t) => t.status === "DONE" && mine(t)), [data, viewer, everyone]);
+  /* A plan's tasks and sub-tasks live in the planning window, not with
+     everyday tasks: they are left out of every task list and count. */
+  const boardTasks = useMemo(() => (data?.tasks || []).filter((t) => !t.inPlan), [data]);
+  /* One line per plan for the Tasks board: "Christmas dinner · 3 of 9 done". */
+  const planLines = useMemo(() => {
+    const by = new Map();
+    for (const t of data?.tasks || []) {
+      if (!t.planKey) continue;
+      const line = by.get(t.planKey) || { key: t.planKey, title: t.planTitle, done: 0, total: 0, due: 0 };
+      line.total++; if (t.status === "DONE") line.done++;
+      else if ((t.dueAt || t.scheduledFor) && new Date(t.dueAt || t.scheduledFor) < new Date(Date.now() + 86400000)) line.due++;
+      by.set(t.planKey, line);
+    }
+    return [...by.values()].map((l) => {
+      const ev = l.key.startsWith("event-") ? (data?.events || []).find((e) => `event-${e.id}` === l.key) : null;
+      return { ...l, title: ev?.title || l.title || "Plan", when: ev?.startsAt || null };
+    }).filter((l) => l.done < l.total).sort((a, b) => (a.when ? new Date(a.when) : Infinity) - (b.when ? new Date(b.when) : Infinity));
+  }, [data]);
+  const openTasks = useMemo(() => boardTasks.filter((t) => t.status === "OPEN" && mine(t)), [boardTasks, viewer, everyone]);
+  const doneTasks = useMemo(() => boardTasks.filter((t) => t.status === "DONE" && mine(t)), [boardTasks, viewer, everyone]);
   const myChores  = useMemo(() => (data?.chores || []).filter(mine), [data, viewer, everyone]);
   const scopedEvents = useMemo(() => (data?.events || []).filter(mine), [data, viewer, everyone]);
   /* Tasks and routines both land on the calendar when they have a time. */
   const scheduled = useMemo(
-    () => [...(data?.tasks || []), ...(data?.chores || [])].filter(mine),
-    [data, viewer, everyone]
+    () => [...boardTasks, ...(data?.chores || [])].filter(mine),
+    [boardTasks, data, viewer, everyone]
   );
 
   /* A notice with no member is for the whole family. Unread is per person,
@@ -465,6 +487,7 @@ export default function App() {
               onOpenTask={(t) => setFocusTaskId(t.id)}
               onSchedule={scheduleTask}
               allTasks={data.tasks || []}
+              onOpenPlan={(id) => setPlanWhich({ eventId: id })}
               plan={{
                 add: async (payload) => {
                   await api("/api/tasks", { method: "POST", body: JSON.stringify({ ...payload, actorId: viewer?.id }) });
@@ -481,7 +504,9 @@ export default function App() {
           )}
           {tab === "tasks"    && (
             <TasksBoard
-              tasks={data.tasks || []} members={data.members} viewer={viewer} everyone={everyone}
+              tasks={boardTasks} members={data.members} viewer={viewer} everyone={everyone}
+              plans={planLines}
+              onOpenPlan={(key) => { const [k, id] = key.split("-"); setPlanWhich(k === "event" ? { eventId: Number(id) } : { ideaId: Number(id) }); }}
               onOpen={(t) => setFocusTaskId(t.id)} onToggle={toggleTask} onAdd={() => setEditingTask({})}
               scopeToggle={phone && isParent ? <ScopeToggle scope={scope} setScope={setScope} /> : null}
             />
@@ -504,6 +529,7 @@ export default function App() {
           {tab === "ideas" && (
             <Ideas
               api={api} viewer={viewer} members={data.members} version={ideasVersion}
+              onOpenPlan={(id) => setPlanWhich({ ideaId: id })}
               onTalk={(idea) => { primeSpeech(); setJadeAbout(null); setJadeIdea(idea); setJadeOpen(true); }}
             />
           )}
@@ -515,6 +541,13 @@ export default function App() {
         </div>
       </div>
 
+      {planWhich && (
+        <PlanWindow
+          api={api} which={planWhich} members={data.members} viewer={viewer}
+          onClose={() => setPlanWhich(null)} onChanged={load}
+          onScheduled={(eventId) => { setPlanWhich({ eventId }); setTab("calendar"); }}
+        />
+      )}
       {phone && tab !== "today" && !jadeOpen && <JadeBar onTalk={() => { primeSpeech(); setJadeOpen(true); }} />}
       {moreOpen && (
         <MoreSheet

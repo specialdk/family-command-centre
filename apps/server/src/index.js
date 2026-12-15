@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { shiftPlanTasks } from "./plans.js";
+import { shiftPlanTasks, createPlans, PLAN_TOOLS } from "./plans.js";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -277,7 +277,11 @@ app.get("/api/dashboard", async (_req, res) => {
     prisma.calendar.findMany({ include: { member: true }, orderBy: { id: "asc" } }),
     prisma.taskList.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     prisma.task.findMany({
-      include: { member: true, list: true },
+      include: {
+        member: true, list: true,
+        idea: { select: { id: true, title: true, isPlan: true, visibility: true, authorId: true } },
+        parent: { select: { eventId: true, idea: { select: { id: true, title: true, isPlan: true, visibility: true, authorId: true } } } }
+      },
       orderBy: [{ status: "asc" }, { dueAt: "asc" }, { position: "asc" }, { createdAt: "desc" }]
     }),
     prisma.event.findMany({
@@ -299,7 +303,24 @@ app.get("/api/dashboard", async (_req, res) => {
 
   // Chores and routines are tasks with a different kind. The client still
   // receives them under `chores` so the Today view need not care.
-  const tasks  = allTasks.filter((t) => t.kind === "TASK");
+  /* Plan tasks (an event's tasks, an undated plan's tasks, and every
+     sub-task) are marked inPlan: they live in the planning window, not on
+     the Tasks board. An undated plan that is private to someone stays out of
+     everyone else's browser altogether. */
+  const planIdea = (t) => (t.idea?.isPlan ? t.idea : t.parent?.idea?.isPlan ? t.parent.idea : null);
+  const seesIdea = (i) => i.visibility === "FAMILY" || i.authorId === _req.me?.id ||
+    (i.visibility === "PARENTS" && _req.me?.role === "PARENT");
+  const tasks = allTasks
+    .filter((t) => t.kind === "TASK")
+    .filter((t) => { const i = planIdea(t); return !i || seesIdea(i); })
+    .map(({ idea, parent, ...t }) => {
+      const i = planIdea({ idea, parent });
+      const eventId = t.eventId || parent?.eventId || null;
+      /* planKey ties a task or sub-task to its plan ("event-12" / "idea-4"),
+         so the Tasks board can show one line per plan. */
+      const planKey = eventId ? `event-${eventId}` : i ? `idea-${i.id}` : null;
+      return { ...t, inPlan: Boolean(planKey), planKey, planTitle: i && !eventId ? i.title : undefined };
+    });
   const chores = allTasks.filter((t) => t.kind !== "TASK").map((c) => ({
     ...c, completed: c.status === "DONE", cadence: describeRecurrence(c.recurrenceRule)
   }));
@@ -413,7 +434,9 @@ app.patch("/api/members/:id", async (req, res) => {
 /* The family app as a ChatGPT connector (test), reached by each person's
    private link. Outside /api, so it needs no cookie - the link is the key. */
 const ideas = createIdeas({ prisma, familyTz: FAMILY_TZ });
-const mcp = createMcp({ prisma, sign, familyTz: FAMILY_TZ, notify, whenLabel, ideas });
+const plans = createPlans({ prisma, familyTz: FAMILY_TZ, notify });
+app.use("/api/plans", plans.router);
+const mcp = createMcp({ prisma, sign, familyTz: FAMILY_TZ, notify, whenLabel, ideas, plans });
 app.all("/mcp/:key", mcp.route);
 
 app.use("/api/ideas", ideas.router);
@@ -443,11 +466,22 @@ async function planEventId(raw) {
   return vis === "FULL" ? id : false;
 }
 
+/* A sub-task's parent must be a plan task that is not itself a sub-task:
+   three levels and no deeper. Returns the id, null for none, false for no. */
+async function subtaskParent(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const p = await prisma.task.findUnique({ where: { id: Number(raw) } });
+  return p && !p.parentId ? p.id : false;
+}
+
 app.post("/api/tasks", async (req, res) => {
   const { title, notes, listId, kind, dueAt, scheduledFor, memberId, needsHelp, eventId } = req.body || {};
   if (!String(title || "").trim()) return res.status(400).json({ error: "Task title is required" });
   const planId = await planEventId(eventId);
   if (planId === false) return res.status(400).json({ error: "That event can't hold tasks." });
+  const parentId = await subtaskParent(req.body?.parentId);
+  if (parentId === false) return res.status(400).json({ error: "Plans go three levels deep at most." });
+  const ideaId = req.body?.ideaId ? Number(req.body.ideaId) : null;
 
   // Quick capture sends no list, so fall back to Unallocated.
   let resolvedList = listId ? Number(listId) : null;
@@ -467,7 +501,9 @@ app.post("/api/tasks", async (req, res) => {
       memberId: memberId ? Number(memberId) : null,
       reminderMins: cleanReminderMins(req.body?.reminderMins),
       needsHelp: Boolean(needsHelp),
-      eventId: planId,
+      eventId: parentId ? null : planId,
+      parentId,
+      ideaId: parentId ? null : ideaId,
       position: Number.isInteger(Number(req.body?.position)) ? Number(req.body.position) : 0
     },
     include: { member: true, list: true }
