@@ -1,0 +1,235 @@
+/* ==========================================================================
+   "Clean" theme - desktop look and feel only (15 Dec 2026)
+   --------------------------------------------------------------------------
+   Switched on by the class `theme-clean` on <html> (see theme.js).
+   Desktop only (901px and wider): the phone keeps its current look.
+   Nothing here changes layout, content or behaviour - only colour, type,
+   borders and shadows. Delete this file and theme.js to remove it.
+   Direction: white base, thin borders, one sans font, one blue accent,
+   very little bold, no gradients. See claude/fcc-desktop-design-review.md.
+   ========================================================================== */
+
+/* One font family. The weight ranges map EVERY weight in the app onto
+   three Inter weights, so the 700/800/900 used all over the code (inline
+   styles included) render as 600. That is how "less bold" is done without
+   touching 160 rules. */
+@font-face { font-family: "FCC Sans"; font-weight: 100 450; font-display: swap;
+  src: url("https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "FCC Sans"; font-weight: 451 650; font-display: swap;
+  src: url("https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "FCC Sans"; font-weight: 651 1000; font-display: swap;
+  src: url("https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-600-normal.woff2") format("woff2"); }
+
+@media (min-width: 901px) {
+
+  /* ---- Tokens --------------------------------------------------------- */
+  html.theme-clean {
+    --paper: #f7f8fa;
+    --line: #e6e8ec;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --navy: #2563eb;     /* was the purple used for links, picked days, etc. */
+    --purple: #2563eb;
+    --clean-accent: #2563eb;
+    --clean-accent-soft: #eff6ff;
+    --clean-hover: #f3f4f6;
+  }
+
+  /* ---- Type: one family, normal tracking ------------------------------ */
+  html.theme-clean body,
+  html.theme-clean body * {
+    font-family: "FCC Sans", Inter, "Segoe UI", system-ui, sans-serif, "Segoe UI Emoji", "Apple Color Emoji" !important;
+    letter-spacing: normal !important;
+  }
+  html.theme-clean .topbar h1 { font-size: 22px !important; }
+  html.theme-clean .topbar h1,
+  html.theme-clean .panel-heading h2, html.theme-clean .calendar-toolbar h2,
+  html.theme-clean .today-hero h2, html.theme-clean .section-title h2,
+  html.theme-clean .page-heading h2, html.theme-clean .support-wide h2,
+  html.theme-clean .requests-panel h2 { color: var(--ink); }
+  /* Small labels: quiet, not shouting */
+  html.theme-clean .eyebrow,
+  html.theme-clean .section-kicker {
+    color: var(--muted) !important;
+    font-size: 11px !important;
+    letter-spacing: .04em !important;
+  }
+
+  /* ---- Page ----------------------------------------------------------- */
+  html.theme-clean body,
+  html.theme-clean .app-shell { background: var(--paper) !important; }
+
+  /* No drop shadows on the page itself; borders do the work. Sheets and
+     pop-ups keep theirs so they still float. */
+  html.theme-clean .app-shell *:not([class*="sheet"]):not([class*="modal"]):not(.jade-orb):not(.listen-orb) {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* Cards: white, thin border, smaller radius, no coloured top stripes */
+  html.theme-clean .app-shell section[style*="border-radius: 20px"],
+  html.theme-clean .family-card, html.theme-clean .agenda-card,
+  html.theme-clean .task-card, html.theme-clean .requests-panel,
+  html.theme-clean .capture-card, html.theme-clean .task-board > section,
+  html.theme-clean .calendar-panel, html.theme-clean .mini-cal,
+  html.theme-clean .calendar-ready {
+    background: #fff !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 12px !important;
+  }
+  html.theme-clean .app-shell [style*="border-top: 4px"],
+  html.theme-clean .app-shell [style*="border-top: 5px"] {
+    border-top: 1px solid var(--line) !important;
+  }
+  /* Tinted cards (e.g. routines) go white */
+  html.theme-clean .app-shell [style*="var(--mint) 10%"] { background: #fff !important; }
+  /* Task rows inside cards */
+  html.theme-clean .app-shell button[style*="background: rgb(251, 252, 255)"] { background: #fff !important; }
+  html.theme-clean .app-shell button[style*="background: rgb(251, 252, 255)"]:hover { background: var(--clean-hover) !important; }
+
+  /* Any inline gradient (e.g. the empty-dinner placeholder) becomes flat */
+  html.theme-clean .app-shell [style*="linear-gradient"] {
+    background-image: none !important;
+    background-color: #f3f4f6 !important;
+  }
+
+  /* Former gradient panels -> plain white */
+  html.theme-clean :is(.support-card, .support-wide, .admin-card, .receipt-upload-card, .main-input-upload,
+    .capture-panel, .family-next, .assistant-personality-settings, .assistant-reply, .connection-note,
+    .proposal-card, .connection-icon, .calendar-footer, .day-task-panel, .day-schedule-tip, .calendar-expanded,
+    .life-area-roadmap, .upload-area-groups section, .morning-checklist, .weekly-update-grid article,
+    .family-notifications, .finance-ready-grid article, .daily-brief-card, .finance-exceptions, .recurring-hero,
+    .checklist-template-tools, .outstanding-panel-heading, .shopping-list-heading, .pantry-check-heading,
+    .price-planner, .task-summary article, .task-detail-sheet, .calendar-item-choice, .assistant-sheet,
+    .connections-sheet, .completion-card, .chatgpt-control-sheet) {
+    background: #fff !important;
+    color: var(--ink);
+  }
+  html.theme-clean .day-schedule-tip.has-conflicts { background: #fffbeb !important; }
+  html.theme-clean :is(.how-hero, .net-worth-line, .chatgpt-control-mark) { background: #1e293b !important; }
+  html.theme-clean .timeline article:not(:last-child):after { background: var(--line) !important; }
+
+  /* ---- Sidebar: white, quiet icons, blue for the current page --------- */
+  html.theme-clean .nav-rail {
+    background: #fff !important;
+    color: #4b5563 !important;
+    border-right: 1px solid var(--line);
+  }
+  html.theme-clean .nav-rail nav button,
+  html.theme-clean .nav-rail nav .today-nav {
+    color: #4b5563 !important;
+    background: transparent !important;
+    border-radius: 10px !important;
+  }
+  html.theme-clean .nav-rail nav .today-nav {
+    flex: 0 0 auto !important; width: 74px !important; height: 67px !important;
+  }
+  html.theme-clean .nav-rail nav button > span,
+  html.theme-clean .nav-rail nav .today-nav > span {
+    background: transparent !important;
+    width: 36px !important; height: 36px !important; font-size: 22px !important;
+    filter: grayscale(1) opacity(.7) !important;
+  }
+  html.theme-clean .nav-rail nav button small,
+  html.theme-clean .nav-rail nav .today-nav small {
+    color: inherit !important; font-size: 12px !important; font-weight: 500 !important;
+  }
+  html.theme-clean .nav-rail nav .today-nav em { color: var(--muted) !important; font-weight: 500 !important; }
+  html.theme-clean .nav-rail nav button:hover,
+  html.theme-clean .nav-rail nav .today-nav:hover { background: var(--clean-hover) !important; color: var(--ink) !important; }
+  html.theme-clean .nav-rail nav button.active,
+  html.theme-clean .nav-rail nav .today-nav.active {
+    background: var(--clean-accent-soft) !important;
+    color: var(--clean-accent) !important;
+  }
+  html.theme-clean .nav-rail nav button.active > span,
+  html.theme-clean .nav-rail nav .today-nav.active > span { filter: none !important; }
+  html.theme-clean .nav-rail nav button.active:before {
+    display: block !important; background: var(--clean-accent) !important; left: -9px !important;
+  }
+  html.theme-clean .brand-mark { box-shadow: 0 0 0 1px var(--line) !important; }
+  html.theme-clean .avatar-button {
+    background: var(--clean-accent-soft) !important; color: var(--clean-accent) !important;
+  }
+
+  /* ---- Top bar: white with blue accents ------------------------------- */
+  html.theme-clean .topbar {
+    background: #fff !important;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-color: var(--line) !important;
+  }
+  html.theme-clean .status-strip {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: var(--muted) !important;
+  }
+  html.theme-clean :is(.profile-picker, .round-button) {
+    background: #fff !important; border-color: var(--line) !important;
+  }
+  html.theme-clean .profile-picker select, html.theme-clean .settings-button { color: var(--ink) !important; }
+
+  /* ---- Buttons: one solid blue --------------------------------------- */
+  html.theme-clean :is(.voice-button, .primary-button, .assistant-form button, .proposal-card button,
+    .request-row button, .assistant-plan-button, .task-detail-actions .save-task, .jade-bar) {
+    background: var(--clean-accent) !important;
+    color: #fff !important;
+  }
+  html.theme-clean :is(.voice-button, .primary-button):hover { background: #1d4ed8 !important; }
+
+  /* Segmented switches (Day/Week/Month, Just me/Everyone) */
+  html.theme-clean :is(.view-switch, .calendar-type-switch) {
+    background: #f3f4f6 !important; border-color: var(--line) !important;
+  }
+  html.theme-clean :is(.view-switch button.selected, .calendar-type-switch button.selected) {
+    background: #fff !important;
+    color: var(--clean-accent) !important;
+    box-shadow: 0 0 0 1px var(--line) !important;
+  }
+
+  /* Counts: neutral pill */
+  html.theme-clean .count-badge {
+    background: #f1f5f9 !important; color: #334155 !important;
+  }
+
+  /* ---- Home: "Your day" becomes a white card ------------------------- */
+  html.theme-clean .today-hero {
+    background: #fff !important;
+    color: var(--ink) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 12px !important;
+  }
+  html.theme-clean .today-hero:after { display: none !important; }
+  html.theme-clean .today-hero h2 { font-size: 24px !important; }
+  html.theme-clean .today-hero p { opacity: 1 !important; color: var(--muted); }
+  html.theme-clean .today-hero button[style*="border-radius: 14px"] {
+    border: 1px solid var(--line) !important;
+    background: #fff !important;
+  }
+  html.theme-clean .today-hero button[style*="rgba(255, 255, 255, 0.15)"] {
+    background: #f9fafb !important;
+    color: var(--muted) !important;
+  }
+
+  /* ---- "Today" looks the same everywhere: blue text on a light blue tint */
+  html.theme-clean .mini-cal-day.today { color: var(--clean-accent) !important; background: var(--clean-accent-soft); }
+  html.theme-clean .mini-cal-day.picked { background: var(--clean-accent) !important; color: #fff !important; }
+  html.theme-clean .day-column.today { background: #fafcff !important; }
+  html.theme-clean .day-column.today header { background: var(--clean-accent-soft) !important; color: var(--clean-accent) !important; }
+  html.theme-clean .day-column.today header span,
+  html.theme-clean .day-column.today > header strong { color: var(--clean-accent) !important; }
+  html.theme-clean .month-cell.today { background: #fafcff !important; }
+  html.theme-clean .month-cell.today > strong { background: var(--clean-accent-soft) !important; color: var(--clean-accent) !important; }
+  html.theme-clean .app-shell [style*="var(--coral) 7%"] {
+    background: var(--clean-accent-soft) !important;
+    border-color: #bfdbfe !important;
+  }
+  html.theme-clean .app-shell [style*="var(--coral) 7%"] > div:first-child { color: var(--clean-accent) !important; }
+}
+
+/* Sign-in screens (they sit outside the app shell) */
+@media (min-width: 901px) {
+  html.theme-clean .login-page { background: var(--paper) !important; }
+  html.theme-clean .login-card { box-shadow: 0 1px 2px #0000000d, 0 8px 24px #0000000f !important; border: 1px solid var(--line); border-radius: 12px !important; }
+  html.theme-clean .login-card > span { background: var(--clean-accent-soft) !important; }
+  html.theme-clean .login-card button { background: var(--clean-accent) !important; color: #fff !important; }
+}
