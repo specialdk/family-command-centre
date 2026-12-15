@@ -182,6 +182,10 @@
     color: #fff !important;
   }
   html.theme-clean :is(.voice-button, .primary-button):hover { background: #1d4ed8 !important; }
+  /* Sound-wave bars on the blue buttons go white so they don't fight the blue */
+  html.theme-clean :is(.voice-button, .primary-button, .assistant-plan-button, .jade-bar) .voice-mark i {
+    background: #fff !important;
+  }
 
   /* Segmented switches (Day/Week/Month, Just me/Everyone) */
   html.theme-clean :is(.view-switch, .calendar-type-switch) {
