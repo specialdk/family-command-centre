@@ -42,6 +42,22 @@ export function ScopeToggle({ scope, setScope, light }) {
   );
 }
 
+/* The family's own picture (the same one as the app icon and the desktop
+   menu), small and round beside the greeting - each copy shows its own
+   family. Hidden if this copy has no picture. */
+function FamilyPhoto() {
+  // The menu picture if this copy has one, else the app icon (the family
+  // cartoon on Rhian's copy), else nothing.
+  const sources = ["/brand-mark.png", "/icon-192.png"];
+  const [i, setI] = useState(0);
+  if (i >= sources.length) return null;
+  return (
+    <img src={sources[i]} alt="" onError={() => setI(i + 1)} className="family-photo"
+         style={{ width: 54, height: 54, borderRadius: 16, objectFit: "cover", flex: "0 0 auto",
+                  boxShadow: "0 0 0 2px #fff, 0 0 0 3px #e6e8ec" }} />
+  );
+}
+
 export function PhoneDay({ viewer, isParent, scope, setScope, todayCount }) {
   return (
     <section className="today-hero" style={{ padding: "18px 18px", flexDirection: "column", alignItems: "stretch", gap: 0 }}>
@@ -49,10 +65,16 @@ export function PhoneDay({ viewer, isParent, scope, setScope, todayCount }) {
         <p className="eyebrow" style={{ color: "#f0c987", margin: 0 }}>YOUR DAY</p>
         {isParent && <ScopeToggle scope={scope} setScope={setScope} light />}
       </div>
-      <h2 style={{ fontSize: 26, margin: "8px 0 4px" }}>{greeting()}{viewer ? `, ${viewer.name}` : ""}</h2>
-      <p style={{ margin: 0 }}>
-        {fmt(new Date(), { weekday: "long", day: "numeric", month: "short" })} · {todayCount ? `${todayCount} thing${todayCount === 1 ? "" : "s"} today` : "all clear today"}
-      </p>
+      {/* Greeting on the left; the family photo on the right, under Me / All. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <h2 style={{ fontSize: 26, margin: "0 0 4px" }}>{greeting()}{viewer ? `, ${viewer.name}` : ""}</h2>
+          <p style={{ margin: 0 }}>
+            {fmt(new Date(), { weekday: "long", day: "numeric", month: "short" })} · {todayCount ? `${todayCount} thing${todayCount === 1 ? "" : "s"} today` : "all clear today"}
+          </p>
+        </div>
+        <FamilyPhoto />
+      </div>
     </section>
   );
 }
