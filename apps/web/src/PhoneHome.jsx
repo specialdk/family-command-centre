@@ -1,3 +1,4 @@
+import { CircleCheck, CalendarDays, UtensilsCrossed, Repeat } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { aName } from "./assistant.js";
 import { bucket, whenOf } from "./Tasks.jsx";
@@ -29,13 +30,13 @@ const when = (d) => (sameDay(d, new Date()) ? time(d) : `${fmt(d, { weekday: "sh
 
 export function ScopeToggle({ scope, setScope, light }) {
   const btn = (key, label) => (
-    <button type="button" onClick={() => setScope(key)}
+    <button type="button" onClick={() => setScope(key)} className={scope === key ? "on" : ""}
       style={{ border: 0, borderRadius: 999, padding: "5px 11px", font: "inherit", fontSize: 13, fontWeight: 800, cursor: "pointer",
                background: scope === key ? (light ? "#fff" : "var(--navy)") : "transparent",
                color: scope === key ? (light ? "var(--navy)" : "#fff") : (light ? "#ffffffcc" : "var(--muted)") }}>{label}</button>
   );
   return (
-    <span style={{ display: "inline-flex", padding: 3, borderRadius: 999, background: light ? "#ffffff2e" : "#eef0f6", flex: "0 0 auto" }}>
+    <span className="scope-toggle" style={{ display: "inline-flex", padding: 3, borderRadius: 999, background: light ? "#ffffff2e" : "#eef0f6", flex: "0 0 auto" }}>
       {btn("mine", "Me")}{btn("everyone", "All")}
     </span>
   );
@@ -67,9 +68,10 @@ export function NoticeLine({ onHistory, onCompose }) {
   );
 }
 
-function Tile({ title, count, alert, line, sub, bg, tone, emoji, onClick }) {
+function Tile({ title, count, alert, line, sub, bg, tone, emoji, Icon, onClick }) {
   return (
     <button type="button" onClick={onClick}
+      className={`phone-tile${bg ? " has-photo" : ""}${alert ? " is-alert" : ""}`}
       style={{ font: "inherit", textAlign: "left", cursor: "pointer", color: bg ? "#fff" : "var(--ink)", minWidth: 0,
                background: bg ? `linear-gradient(to top, #000000b3 0%, #00000026 60%, #00000010 100%), center / cover no-repeat url("${bg}")`
                  : `linear-gradient(155deg, color-mix(in srgb, ${tone || "var(--sky)"} 22%, white) 0%, #fff 75%)`, position: "relative", overflow: "hidden",
@@ -77,13 +79,15 @@ function Tile({ title, count, alert, line, sub, bg, tone, emoji, onClick }) {
                border: `1px solid ${alert ? "var(--coral)" : bg ? "transparent" : `color-mix(in srgb, ${tone || "var(--sky)"} 35%, white)`}`, borderRadius: 18, padding: 14,
                display: "grid", gap: 8, minHeight: 122, boxShadow: "0 6px 18px #1d2a4a0d" }}>
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 13, fontWeight: 850, color: bg ? "#fff" : "var(--muted)", textShadow: bg ? "0 1px 3px #0008" : "none" }}>{title}</span>
+        <span className="pt-title" style={{ fontSize: 13, fontWeight: 850, color: bg ? "#fff" : "var(--muted)", textShadow: bg ? "0 1px 3px #0008" : "none", display: "flex", alignItems: "center", gap: 6 }}>
+          {Icon && !bg && <Icon className="pt-icon" size={16} strokeWidth={1.75} aria-hidden="true" />}{title}
+        </span>
         {count !== undefined && (
-          <span style={{ minWidth: 26, height: 26, borderRadius: 999, display: "grid", placeItems: "center", padding: "0 7px", fontWeight: 900, fontSize: 14,
+          <span className={`pt-count${count ? "" : " is-zero"}`} style={{ minWidth: 26, height: 26, borderRadius: 999, display: "grid", placeItems: "center", padding: "0 7px", fontWeight: 900, fontSize: 14,
                          background: alert ? "var(--coral)" : count ? "var(--navy)" : "#eef0f6", color: alert || count ? "#fff" : "var(--muted)" }}>{count}</span>
         )}
       </span>
-      {emoji && !bg && <span aria-hidden="true" style={{ position: "absolute", right: -6, bottom: -10, fontSize: 64, opacity: 0.22 }}>{emoji}</span>}
+      {emoji && !bg && <span className="pt-art" aria-hidden="true" style={{ position: "absolute", right: -6, bottom: -10, fontSize: 64, opacity: 0.22 }}>{emoji}</span>}
       <strong style={{ fontSize: 15, lineHeight: 1.3, position: "relative", textShadow: bg ? "0 1px 4px #000a" : "none", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{line}</strong>
       {sub && <small style={{ color: alert ? "var(--coral)" : "var(--muted)", fontWeight: alert ? 800 : 500 }}>{sub}</small>}
     </button>
@@ -116,16 +120,16 @@ export function PhoneTiles({ api, version, openTasks, chores, upcoming, go }) {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-      <Tile title="To do today" tone="var(--coral)" emoji="✅" count={due.length} alert={overdue > 0} onClick={() => go("tasks")}
+      <Tile title="To do today" tone="var(--coral)" emoji="✅" Icon={CircleCheck} count={due.length} alert={overdue > 0} onClick={() => go("tasks")}
         line={nextTask ? nextTask.title : "All done ✓"}
         sub={overdue ? `${overdue} overdue` : nextTask && whenOf(nextTask) ? when(whenOf(nextTask)) : null} />
-      <Tile title="Coming up" tone="var(--sky)" emoji="📅" count={soon.length} onClick={() => go("calendar")}
+      <Tile title="Coming up" tone="var(--sky)" emoji="📅" Icon={CalendarDays} count={soon.length} onClick={() => go("calendar")}
         line={nextEvent ? nextEvent.title : "Nothing scheduled"}
         sub={nextEvent ? (nextEvent.allDay ? `${sameDay(nextEvent.startsAt, now) ? "Today" : fmt(nextEvent.startsAt, { weekday: "short", day: "numeric", month: "short" })} · all day` : when(nextEvent.startsAt)) : null} />
-      <Tile title="Tonight" tone="var(--sun)" emoji="🍽️" onClick={() => go("recipes")} bg={bg}
+      <Tile title="Tonight" tone="var(--sun)" emoji="🍽️" Icon={UtensilsCrossed} onClick={() => go("recipes")} bg={bg}
         line={dinner === undefined ? "…" : dinner ? dinner.name : "Nothing planned"}
         sub={dinner ? null : dinner === null ? "Tap to plan dinners" : null} />
-      <Tile title="Routines" tone="var(--mint)" emoji="🔁" count={routines.length} onClick={() => go("tasks")}
+      <Tile title="Routines" tone="var(--mint)" emoji="🔁" Icon={Repeat} count={routines.length} onClick={() => go("tasks")}
         line={routines[0] ? routines[0].title : "All done ✓"}
         sub={routines[0] ? [routines[0].member?.name, routines[0].cadence].filter(Boolean).join(" · ") : null} />
     </div>

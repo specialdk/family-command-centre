@@ -22,9 +22,11 @@
 
 /* Sidebar line icons exist in the markup but stay hidden unless the clean
    theme is on at desktop width. */
-.nav-line-icon { display: none; }
+.nav-line-icon, .pt-icon { display: none; }
 
-@media (min-width: 901px) {
+/* Everything in this first block applies on both desktop and phone. The
+   desktop sidebar and the phone bottom bar have their own blocks below. */
+@media all {
 
   /* ---- Tokens --------------------------------------------------------- */
   html.theme-clean {
@@ -65,7 +67,7 @@
 
   /* No drop shadows on the page itself; borders do the work. Sheets and
      pop-ups keep theirs so they still float. */
-  html.theme-clean .app-shell *:not([class*="sheet"]):not([class*="modal"]):not(.jade-orb):not(.listen-orb) {
+  html.theme-clean .app-shell *:not([class*="sheet"]):not([class*="modal"]):not(.jade-orb):not(.jade-bar):not(.listen-orb) {
     box-shadow: none !important;
     text-shadow: none !important;
   }
@@ -92,7 +94,7 @@
   html.theme-clean .app-shell button[style*="background: rgb(251, 252, 255)"]:hover { background: var(--clean-hover) !important; }
 
   /* Any inline gradient (e.g. the empty-dinner placeholder) becomes flat */
-  html.theme-clean .app-shell [style*="linear-gradient"] {
+  html.theme-clean .app-shell [style*="linear-gradient"]:not(.has-photo) {
     background-image: none !important;
     background-color: #f3f4f6 !important;
   }
@@ -112,52 +114,6 @@
   html.theme-clean .day-schedule-tip.has-conflicts { background: #fffbeb !important; }
   html.theme-clean :is(.how-hero, .net-worth-line, .chatgpt-control-mark) { background: #1e293b !important; }
   html.theme-clean .timeline article:not(:last-child):after { background: var(--line) !important; }
-
-  /* ---- Sidebar: white, quiet icons, blue for the current page --------- */
-  html.theme-clean .nav-rail {
-    background: #fff !important;
-    color: #4b5563 !important;
-    border-right: 1px solid var(--line);
-  }
-  html.theme-clean .nav-rail nav button,
-  html.theme-clean .nav-rail nav .today-nav {
-    color: #4b5563 !important;
-    background: transparent !important;
-    border-radius: 10px !important;
-  }
-  html.theme-clean .nav-rail nav .today-nav {
-    flex: 0 0 auto !important; width: 74px !important; height: 67px !important;
-  }
-  html.theme-clean .nav-rail nav button > span,
-  html.theme-clean .nav-rail nav .today-nav > span {
-    background: transparent !important;
-    width: 36px !important; height: 36px !important; font-size: 22px !important;
-  }
-  html.theme-clean .nav-rail nav button small,
-  html.theme-clean .nav-rail nav .today-nav small {
-    color: inherit !important; font-size: 12px !important; font-weight: 500 !important;
-  }
-  html.theme-clean .nav-rail nav .today-nav em { color: var(--muted) !important; font-weight: 500 !important; }
-  html.theme-clean .nav-rail nav button:hover,
-  html.theme-clean .nav-rail nav .today-nav:hover { background: var(--clean-hover) !important; color: var(--ink) !important; }
-  html.theme-clean .nav-rail nav button.active,
-  html.theme-clean .nav-rail nav .today-nav.active {
-    background: var(--clean-accent-soft) !important;
-    color: var(--clean-accent) !important;
-  }
-  /* Line icons replace the emoji; they take the button's colour (grey, or
-     blue on the current page), so no filter is needed. */
-  html.theme-clean .nav-rail nav button > span,
-  html.theme-clean .nav-rail nav .today-nav > span { filter: none !important; }
-  html.theme-clean .nav-rail .nav-emoji { display: none; }
-  html.theme-clean .nav-rail .nav-line-icon { display: block; color: currentColor; }
-  html.theme-clean .nav-rail nav button.active:before {
-    display: block !important; background: var(--clean-accent) !important; left: -9px !important;
-  }
-  html.theme-clean .brand-mark { box-shadow: 0 0 0 1px var(--line) !important; }
-  html.theme-clean .avatar-button {
-    background: var(--clean-accent-soft) !important; color: var(--clean-accent) !important;
-  }
 
   /* ---- Top bar: white with blue accents ------------------------------- */
   html.theme-clean .topbar {
@@ -235,6 +191,119 @@
     border-color: #bfdbfe !important;
   }
   html.theme-clean .app-shell [style*="var(--coral) 7%"] > div:first-child { color: var(--clean-accent) !important; }
+}
+
+
+/* ---- Desktop sidebar ------------------------------------------------- */
+@media (min-width: 901px) {
+  /* ---- Sidebar: white, quiet icons, blue for the current page --------- */
+  html.theme-clean .nav-rail {
+    background: #fff !important;
+    color: #4b5563 !important;
+    border-right: 1px solid var(--line);
+  }
+  html.theme-clean .nav-rail nav button,
+  html.theme-clean .nav-rail nav .today-nav {
+    color: #4b5563 !important;
+    background: transparent !important;
+    border-radius: 10px !important;
+  }
+  html.theme-clean .nav-rail nav .today-nav {
+    flex: 0 0 auto !important; width: 74px !important; height: 67px !important;
+  }
+  html.theme-clean .nav-rail nav button > span,
+  html.theme-clean .nav-rail nav .today-nav > span {
+    background: transparent !important;
+    width: 36px !important; height: 36px !important; font-size: 22px !important;
+  }
+  html.theme-clean .nav-rail nav button small,
+  html.theme-clean .nav-rail nav .today-nav small {
+    color: inherit !important; font-size: 12px !important; font-weight: 500 !important;
+  }
+  html.theme-clean .nav-rail nav .today-nav em { color: var(--muted) !important; font-weight: 500 !important; }
+  html.theme-clean .nav-rail nav button:hover,
+  html.theme-clean .nav-rail nav .today-nav:hover { background: var(--clean-hover) !important; color: var(--ink) !important; }
+  html.theme-clean .nav-rail nav button.active,
+  html.theme-clean .nav-rail nav .today-nav.active {
+    background: var(--clean-accent-soft) !important;
+    color: var(--clean-accent) !important;
+  }
+  /* Line icons replace the emoji; they take the button's colour (grey, or
+     blue on the current page), so no filter is needed. */
+  html.theme-clean .nav-rail nav button > span,
+  html.theme-clean .nav-rail nav .today-nav > span { filter: none !important; }
+  html.theme-clean .nav-rail .nav-emoji { display: none; }
+  html.theme-clean .nav-rail .nav-line-icon { display: block; color: currentColor; }
+  html.theme-clean .nav-rail nav button.active:before {
+    display: block !important; background: var(--clean-accent) !important; left: -9px !important;
+  }
+  html.theme-clean .brand-mark { box-shadow: 0 0 0 1px var(--line) !important; }
+  html.theme-clean .avatar-button {
+    background: var(--clean-accent-soft) !important; color: var(--clean-accent) !important;
+  }
+
+}
+
+/* ---- Phone (15 Dec): same look, phone-sized -------------------------- */
+@media (max-width: 900px) {
+  /* Bottom tab bar: white, line icons, blue for the current tab. */
+  html.theme-clean .nav-rail {
+    background: #fff !important;
+    border-top: 1px solid var(--line);
+    color: #4b5563 !important;
+  }
+  html.theme-clean .nav-rail nav button,
+  html.theme-clean .nav-rail nav .today-nav,
+  html.theme-clean .nav-more {
+    background: transparent !important; color: #6b7280 !important; border-radius: 12px !important;
+  }
+  html.theme-clean .nav-rail nav button > span,
+  html.theme-clean .nav-rail nav .today-nav > span,
+  html.theme-clean .nav-more span {
+    background: transparent !important; filter: none !important;
+  }
+  html.theme-clean .nav-rail nav button small,
+  html.theme-clean .nav-rail nav .today-nav small,
+  html.theme-clean .nav-more small { color: inherit !important; font-weight: 500 !important; }
+  html.theme-clean .nav-rail nav button.active,
+  html.theme-clean .nav-rail nav .today-nav.active,
+  html.theme-clean .nav-more.active { color: var(--clean-accent) !important; background: var(--clean-accent-soft) !important; }
+  html.theme-clean .nav-rail nav button.active:before { display: none !important; }
+  html.theme-clean .nav-rail .nav-emoji { display: none; }
+  html.theme-clean .nav-rail .nav-line-icon { display: block; color: currentColor; }
+
+  /* Home tiles: white, thin border, one small line icon; counts are plain
+     numbers - blue, or red when something is overdue. */
+  html.theme-clean .app-shell .phone-tile:not(.has-photo) {
+    background: #fff !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 14px !important;
+  }
+  html.theme-clean .phone-tile.is-alert { border-color: #fecaca !important; }
+  html.theme-clean .phone-tile .pt-art { display: none !important; }
+  html.theme-clean .phone-tile .pt-icon { display: block; color: #9ca3af; }
+  html.theme-clean .phone-tile .pt-title { color: var(--muted) !important; font-weight: 500 !important; }
+  html.theme-clean .phone-tile.has-photo .pt-title { color: #fff !important; }
+  html.theme-clean .phone-tile .pt-count {
+    background: transparent !important; color: var(--clean-accent) !important;
+    min-width: 0 !important; padding: 0 !important; font-size: 17px !important;
+  }
+  html.theme-clean .phone-tile .pt-count.is-zero { color: #9ca3af !important; }
+  html.theme-clean .phone-tile.is-alert .pt-count { color: #dc2626 !important; }
+
+  /* "Me / All" switch inside the (now white) Your day card. */
+  html.theme-clean .scope-toggle { background: #f3f4f6 !important; }
+  html.theme-clean .scope-toggle button { color: var(--muted) !important; background: transparent !important; }
+  html.theme-clean .scope-toggle button.on { background: #fff !important; color: var(--clean-accent) !important; box-shadow: 0 0 0 1px var(--line) !important; }
+
+  /* Talk to Job keeps its colour - the one gradient left, on the one thing
+     that matters most on the phone. Blue to sky, to match the theme. */
+  html.theme-clean .jade-orb,
+  html.theme-clean .jade-bar {
+    background: linear-gradient(140deg, #2563eb, #38bdf8) !important;
+  }
+  html.theme-clean .jade-orb { box-shadow: 0 0 0 14px #2563eb14, 0 18px 40px #2563eb33 !important; }
+  html.theme-clean .jade-bar { box-shadow: 0 8px 20px #2563eb33 !important; }
 }
 
 /* Sign-in screens (they sit outside the app shell) */
