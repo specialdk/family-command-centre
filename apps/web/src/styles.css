@@ -9338,3 +9338,13 @@ button.calendar-card { display: block; width: 100%; text-align: left; border: 0;
   .plan-tasks li { flex-wrap:wrap; }
   .plan-add { flex-wrap:wrap; }
 }
+
+/* Tick box and its label on one line (the event window's "All day" sat above
+   its label: `.sheet-card label` is a grid and out-ranked .sheet-check). */
+.sheet-card label.sheet-check {
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+  min-height: 44px; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.sheet-card label.sheet-check input { flex: 0 0 auto; margin: 0; }
+/* "Plan" and "0 of 2 done" were running together. */
+.plan-head { gap: 8px; justify-content: flex-start; }

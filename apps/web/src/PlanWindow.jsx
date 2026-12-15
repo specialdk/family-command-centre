@@ -17,6 +17,8 @@ const dayInput = (d) => {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 };
 const nineOn = (s) => (s ? new Date(`${s}T09:00`).toISOString() : null);
+/* Sizes a text box to its content. */
+const grow = (el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } };
 const fmtDay = (d) => new Intl.DateTimeFormat("en-AU", { weekday: "long", day: "numeric", month: "long" }).format(new Date(d));
 const fmtTime = (d) => new Intl.DateTimeFormat("en-AU", { hour: "numeric", minute: "2-digit" }).format(new Date(d));
 
@@ -112,8 +114,12 @@ export default function PlanWindow({ api, which, members, viewer, onClose, onCha
         <div className="pw-line">
           <button type="button" className="pw-check" onClick={() => toggle(t)} disabled={busy}
                   aria-label={t.status === "DONE" ? "Mark not done" : "Mark done"}>{t.status === "DONE" ? "✓" : ""}</button>
-          <input className="pw-title" value={title} onChange={(e) => setTitle(e.target.value)}
-                 onBlur={() => rename(t, title)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+          {/* A text box that grows: long titles wrap onto more lines rather
+              than being cut off. Enter saves rather than adding a new line. */}
+          <textarea className="pw-title" rows={1} value={title} ref={grow}
+                    onChange={(e) => { setTitle(e.target.value); grow(e.target); }}
+                    onBlur={() => rename(t, title)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
           <Who t={t} />
           {level === 2 && (
             <input type="date" className="pw-date" value={dayInput(t.dueAt)} title="Done by"

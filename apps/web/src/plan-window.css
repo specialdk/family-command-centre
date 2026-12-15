@@ -18,13 +18,14 @@
 .pw-group { border: 1px solid #e6e8ec; border-radius: 10px; padding: 6px 8px; }
 .pw-row { padding: 4px 0; }
 .pw-level-3 { margin-left: 34px; border-left: 2px solid #f1e3b8; padding-left: 10px; }
-.pw-line { display: flex; align-items: center; gap: 8px; }
+.pw-line { display: flex; align-items: flex-start; gap: 8px; }
+.pw-line > .pw-check, .pw-line > .pw-who, .pw-line > .pw-date, .pw-line > .pw-tools { margin-top: 3px; }
 .pw-check {
   flex: 0 0 22px; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid #cbd5e1;
   background: #fff; cursor: pointer; color: #fff; font-size: 13px; line-height: 1; padding: 0;
 }
 .is-done > .pw-line .pw-check { background: #16a34a; border-color: #16a34a; }
-.pw-title { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 6px; padding: 5px 6px; font: inherit; background: transparent; }
+.pw-title { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 6px; padding: 5px 6px; font: inherit; line-height: 1.35; background: transparent; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pw-level-2 > .pw-line .pw-title { font-weight: 500; }
 .pw-title:hover { border-color: #e6e8ec; }
 .pw-title:focus { border-color: #93c5fd; outline: none; background: #fff; }
