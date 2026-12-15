@@ -99,7 +99,6 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
   const [carrying, setCarrying] = useState(null);
   const phone = usePhone();
 
-  const keyOf   = (e) => e.memberId ?? "family";
 
   /* A repeating event is one row with a rule; the views need the actual
      occurrences. Expanded over a window wide enough for any view, so paging
@@ -157,13 +156,22 @@ export default function Calendar({ events, tasks = [], allTasks = [], plan = nul
     () => expandEvents([...planned, ...taskItems], addDays(cursor, -45), addDays(cursor, 75)),
     [planned, taskItems, cursor]
   );
-  const visible = useMemo(() => occurrences.filter((e) => !hidden.has(keyOf(e))), [occurrences, hidden]);
+  /* A Whole-family item belongs to everyone, so it shows whenever ANY person
+     is being shown (Duane on his own still sees the family's things), and
+     only drops out when every person and the Family chip are switched off. */
+  const anyoneShown = members.some((m) => !hidden.has(m.id));
+  const visible = useMemo(
+    () => occurrences.filter((e) => (e.memberId ? !hidden.has(e.memberId) : (anyoneShown || !hidden.has("family")))),
+    [occurrences, hidden, anyoneShown]
+  );
   const onDay   = (d) => visible.filter((e) => sameDay(new Date(e.startsAt), d))
                                 .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
 
   const columns = useMemo(
-    () => [...members.filter((m) => !hidden.has(m.id)), ...(hidden.has("family") ? [] : [null])],
-    [members, hidden]
+    // The Family column stays while any person is shown, so family items
+    // (which now show with any person) always have somewhere to sit.
+    () => [...members.filter((m) => !hidden.has(m.id)), ...(hidden.has("family") && !anyoneShown ? [] : [null])],
+    [members, hidden, anyoneShown]
   );
 
   const step = (dir) => setCursor((c) =>
