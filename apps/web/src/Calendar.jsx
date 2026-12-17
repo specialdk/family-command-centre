@@ -421,6 +421,8 @@ function MonthView({ cursor, onDay, onPick, onAdd, onOpen, carrying = null, onDr
                   onDragStart={(ev) => { ev.dataTransfer.effectAllowed = "move"; onLift?.(e); }}
                   onDragEnd={onDrop}
                 >
+                  {/* Label shown only in the colour theme (theme-colour.css), as on Week cards */}
+                  {e.isTask && <span className="month-item-kind"><i />{e.status === "DONE" ? "Done" : e.dueOnly ? "Due" : "To do"}</span>}
                   <span className="month-item-time">{e.allDay ? "all day" : hhmm(new Date(e.startsAt))}</span>
                   <span className="person-dot" />
                   <span className="truncate">{e.title}</span>
@@ -959,7 +961,7 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
 function PlanBadge({ plan, short = false }) {
   const all = plan.done === plan.total;
   return (
-    <span className={`plan-badge ${all ? "is-complete" : ""}`} title={`Plan: ${plan.done} of ${plan.total} tasks done`}>
+    <span className={`plan-badge ${all ? "is-complete" : ""} ${short ? "is-short" : ""}`} title={`Plan: ${plan.done} of ${plan.total} tasks done`}>
       {short ? `${plan.done}/${plan.total}` : `Plan · ${plan.done}/${plan.total}`}
     </span>
   );
