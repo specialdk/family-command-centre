@@ -456,7 +456,7 @@ export function createJadeRouter({ prisma, notify, whenLabel, familyTz, openai, 
       s.todo,
       ...(ideaList ? [
         "",
-        "Ideas on the family's board:",
+        "Workspaces (the app called these Ideas until December - \"idea\" and \"workspace\" mean the same thing):",
         ideaList,
         "",
         "Ideas: when someone tells you an idea, let them talk and save it with save_idea once they",

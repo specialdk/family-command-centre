@@ -26,7 +26,7 @@ const NAV = [
   { key: "today",       emoji: "🏠",        label: "Home",        Icon: House,        ready: true, today: true, primary: true },
   { key: "calendar",    emoji: "🗓️",        label: "Calendar",    Icon: CalendarDays,    ready: true, primary: true },
   { key: "tasks",       emoji: "✅",        label: "Tasks",       Icon: CircleCheck,       ready: true, primary: true },
-  { key: "ideas",       emoji: "💡",        label: "Ideas",       Icon: Lightbulb,       ready: true },
+  { key: "ideas",       emoji: "💡",        label: "Workspaces", Icon: Lightbulb,       ready: true },
   { key: "meals",       emoji: "🍽️",        label: "Meals & Shopping", Icon: UtensilsCrossed, short: "Meals", ready: true, primary: true },
   { key: "inputs",      emoji: "📥",        label: "Inputs",      Icon: Inbox,      parentOnly: true },
   { key: "finances",    emoji: "💰",        label: "Finances",    Icon: Wallet,    parentOnly: true },

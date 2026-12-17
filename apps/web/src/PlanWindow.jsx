@@ -157,7 +157,7 @@ export default function PlanWindow({ api, which, members, viewer, onClose, onCha
               <p className="pw-meta">
                 {plan.owner.kind === "event"
                   ? `${fmtDay(plan.owner.startsAt)}${plan.owner.allDay ? "" : ` · ${fmtTime(plan.owner.startsAt)}`}${plan.owner.member ? ` · ${plan.owner.member.name}` : " · Family"}`
-                  : "No date yet · in Ideas"}
+                  : "No date yet · in Workspaces"}
                 {counts.total ? ` · ${counts.done} of ${counts.total} done` : ""}
               </p>
             )}

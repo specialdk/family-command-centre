@@ -76,6 +76,10 @@ model FamilyMember {
   /// What this person calls their assistant - Danielle's is Betsy. Null
   /// means Jade.
   assistantName  String?
+  /// The workspace (idea) this person last opened in the app, and when - so
+  /// "add this to the workspace" in ChatGPT knows which one is meant.
+  lastIdeaId     Int?
+  lastIdeaAt     DateTime?
   /// How the assistant's name is said, when the spelling misleads - Job is
   /// said "Jobe". Spoken only; the screen shows assistantName.
   assistantSaid  String?
@@ -457,6 +461,10 @@ model Idea {
   /// A few sentences - what the card shows when opened. Rewritten each
   /// time the idea is added to, so it always reads as where it is now.
   summary    String?
+  /// Research findings, as Markdown (headings, bold, lists, links). Added
+  /// to by ChatGPT's research and editable in the app; never overwritten by
+  /// a new piece of research, only added to.
+  findings   String?
   status     IdeaStatus     @default(NEW)
   visibility IdeaVisibility @default(FAMILY)
   /// A plan with no date yet (e.g. talked through in the car). Its tasks

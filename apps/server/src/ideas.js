@@ -115,6 +115,9 @@ export function visibleTo(idea, member) {
 }
 
 const clip = (s, n) => String(s || "").trim().slice(0, n);
+/* Findings grow with each piece of research; this keeps one workspace from
+   growing without limit (about 30 pages of text). */
+const MAX_FINDINGS = 60000;
 const VIS = { family: "FAMILY", parents: "PARENTS", private: "PRIVATE" };
 const SHARED_WITH = { FAMILY: "shared with the whole family", PARENTS: "shared with the parents", PRIVATE: "just for them" };
 
@@ -400,6 +403,12 @@ export function createIdeas({ prisma, familyTz, openai }) {
       }
     });
     if (!i || !visibleTo(i, viewer)) return res.status(404).json({ error: "That idea isn't here." });
+    /* Remember it as this person's open workspace, so "add this to the
+       workspace" in ChatGPT knows which one they mean. */
+    if (viewer) {
+      prisma.familyMember.update({ where: { id: viewer.id }, data: { lastIdeaId: i.id, lastIdeaAt: new Date() } })
+        .catch((e) => console.error("last workspace not saved:", e?.message || e));
+    }
     res.json(i);
   });
 
@@ -419,7 +428,16 @@ export function createIdeas({ prisma, familyTz, openai }) {
       if (!["FAMILY", "PARENTS", "PRIVATE"].includes(req.body.visibility)) return res.status(400).json({ error: "Unknown visibility" });
       data.visibility = req.body.visibility;
     }
-    res.json(await prisma.idea.update({ where: { id: i.id }, data }));
+    /* Rich text (Markdown). Anyone who can see a workspace can edit it, the
+       same as adding a note; the history records who and when. */
+    const edited = [];
+    if (typeof req.body?.findings === "string") { data.findings = req.body.findings.slice(0, MAX_FINDINGS) || null; edited.push("the findings"); }
+    if (typeof req.body?.summary === "string" && req.body.summary.trim()) { data.summary = req.body.summary.slice(0, 4000); edited.push("the summary"); }
+    const updated = await prisma.idea.update({ where: { id: i.id }, data });
+    if (edited.length) {
+      await prisma.ideaEntry.create({ data: { ideaId: i.id, kind: "NOTE", authorId: actor?.id ?? null, text: `Edited ${edited.join(" and ")}.` } });
+    }
+    res.json(updated);
   });
 
   router.post("/:id/notes", async (req, res) => {
@@ -451,8 +469,9 @@ export function createIdeas({ prisma, familyTz, openai }) {
   async function forConnector(viewer, words) {
     if (!String(words || "").trim()) {
       const ideas = (await visibleIdeas(viewer)).slice(0, 40);
-      if (!ideas.length) return "No ideas on the board yet.";
-      return ideas.map((i) =>
+      if (!ideas.length) return "No workspaces yet.";
+      const open = await currentFor(viewer);
+      return (open ? `Open in the app most recently: [idea ${open.idea.id}] "${open.idea.title}" (opened ${open.when}).\n` : "") + ideas.map((i) =>
         `- [idea ${i.id}] "${i.title}" (${STATUS_WORD[i.status]}, ${i.authorId === viewer.id ? "yours" : `raised by ${i.author?.name || "someone"}`}, ` +
         `${i.visibility === "PRIVATE" ? "private" : i.visibility === "PARENTS" ? "shared with parents" : "shared with family"}) - ${i.shortLine}`
       ).join("\n");
@@ -474,6 +493,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
     return [
       `"${i.title}" - ${STATUS_WORD[i.status]}, raised by ${i.author?.name || "someone"}, ${SHARED_WITH[i.visibility]}.`,
       `Summary: ${i.summary || i.shortLine}`,
+      i.findings ? `Findings so far (Markdown):\n${i.findings}` : "Findings so far: none yet.",
       i.entries.length ? `History:\n${i.entries.map((e) => `- ${e.kind === "NOTE" ? "Note" : "Conversation"} from ${e.author?.name || "someone"}: ${clip(e.text, 800)}`).join("\n")}` : "",
       i.tasks.length ? `Tasks made from it:\n${i.tasks.map((t) => `- [task ${t.id}] ${t.title}${t.member ? ` (${t.member.name})` : ""}${t.status === "DONE" ? " - done" : ""}`).join("\n")}` : ""
     ].filter(Boolean).join("\n");
@@ -493,5 +513,75 @@ export function createIdeas({ prisma, familyTz, openai }) {
     return r.ok ? `Added ${r.created} task${r.created === 1 ? "" : "s"} from "${hit.title}". It is now marked as planned.` : r.error;
   }
 
-  return { router, runTool, applyTasks, listForPrompt, aboutLine, forConnector, connectorToTasks };
+  /* The workspace this person last opened in the app, if they can still see it. */
+  async function currentFor(viewer) {
+    if (!viewer?.id) return null;
+    const m = await prisma.familyMember.findUnique({ where: { id: viewer.id }, select: { lastIdeaId: true, lastIdeaAt: true } });
+    if (!m?.lastIdeaId) return null;
+    const idea = (await visibleIdeas(viewer)).find((i) => i.id === m.lastIdeaId);
+    if (!idea) return null;
+    const when = new Intl.DateTimeFormat("en-AU", { timeZone: familyTz, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+      .format(m.lastIdeaAt || new Date());
+    return { idea, when };
+  }
+
+  /* Which workspace: the words given, or else the one open in the app. */
+  async function pick(words, viewer) {
+    if (String(words || "").trim()) {
+      const { hit, many } = await findIdea(words, viewer);
+      if (hit) return { hit };
+      return {
+        error: many.length
+          ? `More than one workspace matches: ${many.slice(0, 5).map((i) => `"${i.title}"`).join(", ")}. Ask which one.`
+          : `No workspace called "${words}" that ${viewer.name} can see. Use get_ideas to list them.`
+      };
+    }
+    const open = await currentFor(viewer);
+    if (open) return { hit: open.idea, guessed: true };
+    return { error: "No workspace named and none open in the app. Ask which workspace, or use get_ideas to list them." };
+  }
+
+  /* Research from ChatGPT, added under its own dated heading. Never replaces
+     what is there, so earlier findings are not lost. */
+  async function addResearch({ idea, heading, findings }, viewer) {
+    const text = String(findings || "").trim();
+    if (!text) return "Nothing to save - pass the findings.";
+    const { hit, guessed, error } = await pick(idea, viewer);
+    if (error) return error;
+    const i = await prisma.idea.findUnique({ where: { id: hit.id } });
+    const title = clip(heading, 120) || "Research";
+    const stamp = new Intl.DateTimeFormat("en-AU", { timeZone: familyTz, day: "numeric", month: "short", year: "numeric" }).format(new Date());
+    const block = `### ${title} · ${stamp}\n\n${text}`;
+    const next = i.findings ? `${i.findings.trimEnd()}\n\n${block}` : block;
+    if (next.length > MAX_FINDINGS) {
+      return `Not saved: "${i.title}" is full (about ${Math.round(MAX_FINDINGS / 1000)}k characters of findings). Ask the person to tidy it up in the app first, or save a shorter summary.`;
+    }
+    await prisma.idea.update({
+      where: { id: i.id },
+      data: { findings: next, ...(i.status === "NEW" ? { status: "DISCUSSING" } : {}) }
+    });
+    await prisma.ideaEntry.create({ data: { ideaId: i.id, kind: "NOTE", authorId: viewer?.id ?? null, text: `Research added: ${title}` } });
+    return `Saved under "${title}" in the workspace "${i.title}"${guessed ? " (the one open in the app - say so, in case they meant another)" : ""}.`;
+  }
+
+  /* Delete by voice or text. Same rule as the app's Delete button, plus a
+     confirmation step: the first call only asks. */
+  async function deleteForConnector({ idea, confirmed }, viewer) {
+    if (!String(idea || "").trim()) return "Say which workspace to delete - pass a few words of its title.";
+    const { hit, error } = await pick(idea, viewer);
+    if (error) return error;
+    if (viewer?.id !== hit.authorId && viewer?.role !== "PARENT") {
+      return `Not deleted: only the person who raised "${hit.title}" (${hit.author?.name || "someone"}), or a parent, can delete it.`;
+    }
+    const taskCount = hit._count?.tasks || 0;
+    const kept = taskCount ? ` The ${taskCount} task${taskCount === 1 ? "" : "s"} made from it stay on the Tasks list.` : "";
+    if (confirmed !== true) {
+      return `Not deleted yet. Ask: "Delete '${hit.title}' and all its notes, research and history, for everyone? It can't be undone."${kept} ` +
+        "Call delete_idea again with confirmed: true only after a clear yes.";
+    }
+    await prisma.idea.delete({ where: { id: hit.id } });
+    return `Deleted "${hit.title}".${kept} The Workspaces page updates by itself.`;
+  }
+
+  return { router, runTool, applyTasks, listForPrompt, aboutLine, forConnector, connectorToTasks, addResearch, deleteForConnector };
 }

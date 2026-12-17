@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { aName } from "./assistant.js";
 import { personKey } from "./person.js";
+import { RichText, RichEditor } from "./richtext.jsx";
 
-/* The ideas board. Cards show only the title and a line of about fifteen
+/* Workspaces (called Ideas until 17 Dec 2026 - the code still says "idea").
+   The ideas board. Cards show only the title and a line of about fifteen
    words; everything else - the fuller summary, the history of what was said
    and added, the tasks that came out of it - opens on tap.
 
@@ -53,7 +55,7 @@ export default function Ideas({ api, viewer, members, version, onTalk, onOpenPla
     <div style={{ display: "grid", gap: 18 }}>
       <section className="agenda-card">
         <div className="section-title">
-          <h2>Ideas</h2>
+          <h2>Workspaces</h2>
           <span style={{ display: "flex", gap: 8 }}>
             {onOpenPlan && (
               <button type="button" className="calendar-add-item" onClick={async () => {
@@ -76,7 +78,7 @@ export default function Ideas({ api, viewer, members, version, onTalk, onOpenPla
 
       {ideas === null && <p style={{ color: "var(--muted)" }}>Loading…</p>}
       {ideas && !ideas.length && (
-        <section className="task-card"><p style={{ color: "var(--muted)", margin: 0 }}>No ideas yet. Tap “Tell {aName()} an idea” and start talking.</p></section>
+        <section className="task-card"><p style={{ color: "var(--muted)", margin: 0 }}>No workspaces yet. Tap “Tell {aName()} an idea” and start talking.</p></section>
       )}
 
       {ideas && GROUPS.map((g) => {
@@ -136,6 +138,9 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /* Which rich-text block is open for editing: "summary", "findings" or null. */
+  const [editing, setEditing] = useState(null);
+  const [draft, setDraft] = useState("");
 
   const load = async () => {
     try { setIdea(await api(`/api/ideas/${id}?viewer=${viewer?.id ?? ""}`)); }
@@ -157,6 +162,22 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
     await api(`/api/ideas/${id}/notes`, { method: "POST", body: JSON.stringify({ text: note, actorId: viewer?.id }) });
     setNote("");
   });
+  const startEdit = (which) => { setDraft((which === "summary" ? idea.summary || idea.shortLine : idea.findings) || ""); setEditing(which); };
+  const saveEdit = () => act(async () => {
+    await api(`/api/ideas/${id}`, { method: "PATCH", body: JSON.stringify({ [editing]: draft, actorId: viewer?.id }) });
+    setEditing(null);
+  });
+  const editBar = (
+    <div className="sheet-actions" style={{ marginTop: 8, justifyContent: "flex-start" }}>
+      <button type="button" className="calendar-add-item" disabled={busy} onClick={saveEdit}>{busy ? "Saving…" : "Save"}</button>
+      <button type="button" className="chip-button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+    </div>
+  );
+  const editLink = (which) => !editing && (
+    <button type="button" onClick={() => startEdit(which)}
+      style={{ border: 0, background: "none", color: "var(--navy)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0 }}>Edit</button>
+  );
+
   const remove = async () => {
     setBusy(true);
     try {
@@ -172,9 +193,40 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
           <p style={{ color: "var(--muted)" }}>{error || "Loading…"}</p>
         ) : (
           <>
-            <p className="eyebrow">IDEA · {idea.author?.name || "Someone"} · {day(idea.createdAt)}</p>
+            <p className="eyebrow">WORKSPACE · {idea.author?.name || "Someone"} · {day(idea.createdAt)}</p>
             <h2>{idea.title}</h2>
-            <p style={{ margin: "6px 0 0", lineHeight: 1.5 }}>{idea.summary || idea.shortLine}</p>
+            {editing === "summary" ? (
+              <>
+                <RichEditor value={draft} onChange={setDraft} rows={8} />
+                {editBar}
+              </>
+            ) : (
+              <>
+                <RichText text={idea.summary || idea.shortLine} style={{ marginTop: 6 }} />
+                {editLink("summary")}
+              </>
+            )}
+
+            {/* Research and findings: added to by ChatGPT (add_research) or by hand. */}
+            <div className="workspace-findings">
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <p className="eyebrow" style={{ margin: 0, flex: 1 }}>RESEARCH &amp; FINDINGS</p>
+                {editLink("findings")}
+              </div>
+              {editing === "findings" ? (
+                <>
+                  <RichEditor value={draft} onChange={setDraft} rows={14}
+                    placeholder={"### Heading\n- a finding\n- another, with a [link](https://...)"} />
+                  {editBar}
+                </>
+              ) : idea.findings ? (
+                <RichText text={idea.findings} />
+              ) : (
+                <p style={{ color: "var(--muted)", fontSize: 13, margin: "6px 0 0" }}>
+                  Nothing yet. Ask ChatGPT or {aName()} to look something up for this workspace and it lands here.
+                </p>
+              )}
+            </div>
 
             <div className="sheet-row" style={{ marginTop: 14 }}>
               <label>Status
@@ -210,7 +262,7 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
 
             {idea.tasks?.length > 0 && (
               <div style={{ marginTop: 16 }}>
-                <p className="eyebrow">TASKS FROM THIS IDEA</p>
+                <p className="eyebrow">TASKS IN THIS WORKSPACE</p>
                 {idea.tasks.map((t) => (
                   <p key={t.id} style={{ margin: "6px 0", fontSize: 14 }}>
                     {t.status === "DONE" ? "✓ " : "□ "}<span style={t.status === "DONE" ? { textDecoration: "line-through", color: "#98a0ad" } : undefined}>{t.title}</span>
@@ -245,7 +297,7 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
             <div className="sheet-actions" style={{ marginTop: 16 }}>
               {(isAuthor || isParent) && (confirming ? (
                 <>
-                  <span className="sheet-confirm">Delete this idea for everyone?</span>
+                  <span className="sheet-confirm">Delete this workspace for everyone?</span>
                   <button type="button" className="chip-button" onClick={() => setConfirming(false)}>Keep it</button>
                   <button type="button" className="danger-button" onClick={remove} disabled={busy}>Yes, delete</button>
                 </>

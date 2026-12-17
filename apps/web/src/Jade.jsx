@@ -148,7 +148,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
           if (e.kind === "proposal")  setProposal(e.proposal);
           if (e.kind === "applied") {
             if (e.applied.kind === "idea") {
-              setDone(`On the ideas board: ${e.applied.title}`);
+              setDone(`Saved to Workspaces: ${e.applied.title}`);
             } else {
               setUndo(e.applied);
               setDone(`${e.applied.kind === "complete" ? "Ticked off" : "Moved"}: ${e.applied.title}`);
@@ -213,7 +213,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
       setProposal(data.proposal || null);
       setHistory(data.history || []);
       if (data.applied) {
-        if (data.applied.kind === "idea") setDone(`On the ideas board: ${data.applied.title}`);
+        if (data.applied.kind === "idea") setDone(`Saved to Workspaces: ${data.applied.title}`);
         else setUndo(data.applied);
         onChanged?.();
       }
@@ -349,7 +349,7 @@ export default function Jade({ viewer, members = [], about = null, idea = null, 
         )}
         {idea && (
           <p className="eyebrow" style={{ textAlign: "center", margin: "-4px 0 8px" }}>
-            {idea.mode === "new" ? "NEW IDEA" : `IDEA · ${idea.title}`}
+            {idea.mode === "new" ? "NEW IDEA" : `WORKSPACE · ${idea.title}`}
           </p>
         )}
 

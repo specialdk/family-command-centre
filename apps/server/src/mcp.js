@@ -214,25 +214,30 @@ WRITE_TOOLS.push(
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
   }
 );
-/* Ideas: private by default, exactly as in the app. */
+/* Ideas: private by default, exactly as in the app. Since 17 Dec 2026 the
+   app calls them Workspaces; the tool names stay the same so nothing that
+   already works breaks, and the descriptions use both words. */
 const IDEA_TOOLS = [
   {
     name: "get_ideas",
-    title: "Look at ideas",
+    title: "Look at workspaces (ideas)",
     description:
-      "The person's ideas board: their own ideas plus any shared with them. Pass idea (a few words of its " +
-      "title) to read one in full - its summary, notes and any tasks made from it. Use this for \"what were my " +
-      "last ideas\" or before adding to one.",
+      "The person's Workspaces (the app called them Ideas before - treat the two words as the same): their own " +
+      "plus any shared with them. With no idea given, it lists them and says which one is open in the app right " +
+      "now - that is the one \"this workspace\" or \"this idea\" means. Pass idea (a few words of its title) to read " +
+      "one in full: summary, research findings, notes and tasks. Read it before adding research, so you build on " +
+      "what is there rather than repeating it.",
     inputSchema: { type: "object", properties: { idea: { type: "string", description: "Optional - a few words of its title" } } },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   },
   {
     name: "save_idea",
-    title: "Save an idea",
+    title: "Start a workspace (idea)",
     description:
-      "Save something to the person's ideas board - a thought, a plan forming, or the gist of what you have " +
-      "just worked out together (e.g. \"save this as an idea\" after ranking phones). Private to them unless " +
-      "they ask to share it. Write the summary so it makes sense on its own later.",
+      "Start a new workspace (an idea) - a thought, a plan forming, or the gist of what you have just worked " +
+      "out together (e.g. \"save this as an idea\" after ranking phones). Private to them unless they ask to " +
+      "share it. Write the summary so it makes sense on its own later; it may use Markdown (headings, bold, " +
+      "bullet and numbered lists, links). For research findings use add_research instead.",
     inputSchema: {
       type: "object",
       properties: {
@@ -247,10 +252,11 @@ const IDEA_TOOLS = [
   },
   {
     name: "update_idea",
-    title: "Add to an idea",
+    title: "Add to a workspace (idea)",
     description:
-      "Add to an existing idea. Read it with get_ideas first, then rewrite short_line and summary to cover " +
-      "everything so far, and put what is new in note.",
+      "Add to an existing workspace (idea). Read it with get_ideas first, then rewrite short_line and summary " +
+      "to cover everything so far (Markdown allowed), and put what is new in note. Research findings go in " +
+      "add_research, not here.",
     inputSchema: {
       type: "object",
       properties: {
@@ -291,6 +297,44 @@ const IDEA_TOOLS = [
       required: ["idea", "tasks"]
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "add_research",
+    title: "Save research to a workspace",
+    description:
+      "Save research findings to a workspace (idea) as you talk - in this same conversation, no separate step. " +
+      "Do the research yourself, give the person short dot points by default (more only if they ask), and save " +
+      "them with this. Each call is added under its own dated heading; earlier findings are never replaced. " +
+      "Call get_ideas on the workspace first and add only what is new - don't repeat what is already there. " +
+      "Write findings in Markdown: ### subheadings, **bold**, - bullets, 1. numbered lists, [links](https://...). " +
+      "Leave idea empty to use the workspace open in the app; if the person could mean more than one, ask.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idea: { type: "string", description: "A few words of the workspace's title. Omit to use the one open in the app." },
+        heading: { type: "string", description: "What this research was about, a few words, e.g. \"Tyre shops near Cairns\"" },
+        findings: { type: "string", description: "The findings, in Markdown - succinct dot points unless asked for more" }
+      },
+      required: ["heading", "findings"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+  },
+  {
+    name: "delete_idea",
+    title: "Delete a workspace (idea)",
+    description:
+      "Delete a workspace (idea) that is finished with or not wanted, with its notes, research and history. " +
+      "Only the person who raised it, or a parent, can. The first call never deletes: it returns the question " +
+      "to put to the person. Call again with confirmed: true only after a clear yes. Tasks made from it are kept.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        idea: { type: "string", description: "A few words of its title" },
+        confirmed: { type: "boolean", description: "true only after the person has clearly said yes" }
+      },
+      required: ["idea"]
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
   }
 ];
 const ALL_TOOLS = [...TOOLS, ...WRITE_TOOLS, ...IDEA_TOOLS, ...PLAN_TOOLS];
@@ -721,6 +765,8 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
   async function callTool(name, args, me) {
     if (ideas && name === "get_ideas") return ideas.forConnector(me, args.idea);
     if (ideas && name === "idea_to_tasks") return ideas.connectorToTasks(args.idea, args.tasks, me);
+    if (ideas && name === "add_research") return ideas.addResearch(args, me);
+    if (ideas && name === "delete_idea") return ideas.deleteForConnector(args, me);
     if (ideas && (name === "save_idea" || name === "update_idea")) {
       const r = await ideas.runTool(name, args, { speaker: me, transcript: null, aboutIdeaId: null });
       /* Jade's wording asks her to "confirm in a few words"; ChatGPT just needs the fact. */
@@ -762,8 +808,10 @@ export function createMcp({ prisma, sign, familyTz, notify = async () => {}, whe
             "and family, find free time, and add, change, tick off and delete tasks and calendar events " +
             "(deleting tasks is for parents only). A calendar event can hold its own tasks (a plan) - pass plan " +
             "to add_task. For anything bigger, save_plan saves a whole plan at once - the plan, its tasks and sub-tasks under " +
-            "each task, three levels and no deeper; get_plan reads one back, add_to_plan adds to one. The person also has a private ideas board: save_idea when they say \"save this as an " +
-            "idea\", get_ideas to look back, update_idea to add to one. Use get_tasks or get_schedule to find an item's number " +
+            "each task, three levels and no deeper; get_plan reads one back, add_to_plan adds to one. The person also has Workspaces (called Ideas before - the same thing): save_idea starts one, " +
+            "get_ideas looks back and says which one is open in the app, update_idea adds to one, add_research saves research " +
+            "findings to one as you go (short dot points by default, Markdown, only what is new), and delete_idea removes one " +
+            "after a clear yes. Use get_tasks or get_schedule to find an item's number " +
             "before changing it. Confirm the details with the person before changing anything, and get a " +
             "clear yes before deleting. " +
             `Dates are in the family's time zone (${familyTz}); today is ${todayStr()}.`
