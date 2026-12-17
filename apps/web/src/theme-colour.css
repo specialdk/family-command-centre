@@ -1,0 +1,218 @@
+/* ==========================================================================
+   "Colour" theme - Rhian's colour pass (17 Dec 2026)
+   --------------------------------------------------------------------------
+   Switched on by ?theme=colour (see theme.js), which adds `theme-colour`
+   ON TOP OF `theme-clean`. So everything here is "clean, plus colour":
+   the chrome stays white with one blue accent, and colour goes on the
+   things people own.
+
+   The one rule:  if a person owns it, it wears their colour.
+     - pale tint of their colour as the background
+     - thin border in their colour
+     - label / time in a darker shade of their colour; title stays ink
+     - TASKS have a DASHED border, EVENTS and IDEAS a SOLID one
+     - PLANS keep the gold edge
+   Colour comes from data-person="rhian|danielle|..." (person.js) or the
+   calendar's existing .person-* classes. Nothing here changes layout,
+   content or behaviour. Delete this file to remove it.
+   ========================================================================== */
+
+@media all {
+
+  /* ---- Tokens --------------------------------------------------------- */
+  html.theme-colour {
+    --paper: #f2f7fd;          /* very pale blue page */
+    --line: #d7e4f6;           /* soft blue edges on every panel */
+    --colour-hover: #eaf2fd;
+  }
+
+  /* Whose colour: --pc. Dark shade for text: --pc-ink (keeps orange and
+     teal readable on a pale background). */
+  html.theme-colour :is(.person-family, [data-person="family"]) { --pc: var(--family); }
+  html.theme-colour :is(.person-rhian, [data-person="rhian"])   { --pc: var(--rhian); }
+  html.theme-colour :is(.person-danielle, [data-person="danielle"]) { --pc: var(--danielle); }
+  html.theme-colour :is(.person-lachie, [data-person="lachie"]) { --pc: var(--lachie); }
+  html.theme-colour :is(.person-jack, [data-person="jack"])     { --pc: var(--jack); }
+  html.theme-colour :is(.person-maddie, [data-person="maddie"]) { --pc: var(--maddie); }
+  html.theme-colour :is([class*="person-"], [data-person]) {
+    --pc-ink: color-mix(in srgb, var(--pc) 70%, #111827);
+    --pc-tint: color-mix(in srgb, var(--pc) 10%, white);
+    --pc-tint-strong: color-mix(in srgb, var(--pc) 17%, white);
+    --pc-edge: color-mix(in srgb, var(--pc) 48%, white);
+  }
+
+  /* ---- Panels: white, soft blue edge, a little rounder ----------------- */
+  html.theme-colour .app-shell section[style*="border-radius: 20px"],
+  html.theme-colour :is(.family-card, .agenda-card, .task-card, .requests-panel, .capture-card,
+    .task-board > section, .calendar-panel, .mini-cal, .calendar-ready, .today-hero) {
+    border-radius: 14px !important;
+    border-color: var(--line) !important;
+  }
+  html.theme-colour .calendar-ready h2 { font-size: 18px !important; }
+
+  /* ==== Items: calendar cards, blocks, month chips, task rows, ideas ===== */
+  html.theme-colour .app-shell :is(.calendar-card, .day-event-block, .month-calendar-item,
+    .day-task-drag, .agenda-row, .fc-item, .fc-coming-row, .fc-wish) {
+    background: var(--pc-tint) !important;
+    border: 1px solid var(--pc-edge) !important;
+    border-radius: 10px !important;
+    color: var(--ink) !important;
+  }
+  /* Rhian's old cards lay a faint overlay of the text colour on top; with
+     ink text that turns the tint grey, so it goes. */
+  html.theme-colour .app-shell .calendar-card:before { display: none !important; }
+  html.theme-colour .app-shell :is(.calendar-card, .fc-item, .day-task-drag):hover {
+    background: var(--pc-tint-strong) !important;
+  }
+
+  /* Tasks: dashed, a touch lighter (they're "to do", not "happening") */
+  html.theme-colour .app-shell :is(.calendar-card.task-event, .day-event-block.day-event-task,
+    .month-calendar-item.is-task, .agenda-row.is-task, .fc-item[data-kind="task"]) {
+    border-style: dashed !important;
+    background: color-mix(in srgb, var(--pc) 7%, white) !important;
+  }
+  html.theme-colour .app-shell .fc-item[data-kind="task"]:hover {
+    background: var(--pc-tint-strong) !important;
+  }
+
+  /* Plans: the gold edge (clean's no-shadow rule had hidden the old ring) */
+  html.theme-colour .app-shell :is(.calendar-card, .day-event-block, .month-calendar-item, .agenda-row).is-plan {
+    border: 2px solid var(--plan) !important;
+  }
+  html.theme-colour .app-shell .fc-idea.is-plan-idea { border-left: 3px solid var(--plan) !important; }
+
+  /* Done: faded, as before */
+  html.theme-colour .app-shell .is-done { opacity: .6; }
+
+  /* ---- Inside a week card ---------------------------------------------- */
+  html.theme-colour .app-shell .calendar-card { padding: 7px 9px !important; gap: 2px !important; }
+  /* "☐ TO DO" / "☐ DUE" label */
+  html.theme-colour .app-shell :is(.calendar-card .event-kind, .day-event-block > span:first-child) {
+    color: var(--pc-ink) !important;
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase;
+    letter-spacing: .05em !important;
+    background: none !important;
+    padding: 0 !important;
+    display: flex; align-items: center; gap: 5px;
+  }
+  html.theme-colour .app-shell .calendar-card .event-kind i {
+    width: 9px !important; height: 9px !important; border-radius: 2px !important;
+    background: transparent !important; color: inherit !important; border: 1.5px solid currentColor !important;
+    display: inline-block !important; flex: none; opacity: 1 !important;
+  }
+  html.theme-colour .app-shell .calendar-card .plan-badge { margin: 4px 6px 2px 0 !important; }
+  html.theme-colour .app-shell :is(.calendar-card .event-time, .month-calendar-item .month-item-time) {
+    color: var(--pc-ink) !important;
+    font-weight: 600 !important;
+    font-size: 12px !important;
+  }
+  html.theme-colour .app-shell :is(.calendar-card h3, .day-event-block strong, .month-calendar-item strong) {
+    color: var(--ink) !important;
+    font-weight: 500 !important;
+    font-size: 13px !important;
+  }
+  html.theme-colour .app-shell :is(.calendar-card .event-owner, .day-event-block small) {
+    color: var(--muted) !important; font-size: 11.5px !important;
+  }
+  html.theme-colour .app-shell .month-calendar-item .person-dot { background: var(--pc) !important; }
+
+  /* Phone agenda: the bar and initials take the colour */
+  html.theme-colour .app-shell .agenda-row { color: var(--pc-ink) !important; margin-bottom: 6px; }
+  html.theme-colour .app-shell .agenda-row .agenda-body strong { color: var(--ink) !important; }
+
+  /* ---- Ready to schedule ---------------------------------------------- */
+  html.theme-colour .app-shell .day-task-drag strong { color: var(--ink) !important; font-weight: 600 !important; }
+  html.theme-colour .app-shell .day-task-drag small { color: var(--pc-ink) !important; }
+  html.theme-colour .app-shell .day-task-drag .drag-grip { color: var(--pc-edge) !important; }
+
+  /* ---- Person filter pills (Showing: Rhian ✓ Danielle ✓ ...) ---------- */
+  html.theme-colour .app-shell .person-filter {
+    border-radius: 999px !important;
+    border: 1px solid var(--pc-edge) !important;
+    background: var(--pc-tint) !important;
+    color: var(--ink) !important;
+  }
+  html.theme-colour .app-shell .person-filter span { background: var(--pc) !important; color: #fff !important; }
+  html.theme-colour .app-shell .person-filter.selected:after { color: var(--pc-ink) !important; }
+  html.theme-colour .app-shell .person-filter.muted {
+    background: #fff !important; border-color: var(--line) !important; color: var(--muted) !important;
+  }
+  html.theme-colour .app-shell .person-filter.muted span { background: #cbd5e1 !important; }
+
+  /* ---- Home --------------------------------------------------------- */
+  /* To do today rows are .fc-item (above). Coming up: tinted rows. */
+  html.theme-colour .app-shell .fc-coming-row {
+    padding: 8px 10px !important;
+    margin-bottom: 6px;
+  }
+  html.theme-colour .app-shell .fc-coming-row > span:first-child { background: var(--pc) !important; }
+  /* Week ahead: each item a small tinted chip; tasks dashed */
+  html.theme-colour .app-shell .fc-week-item {
+    background: var(--pc-tint) !important;
+    border: 1px solid var(--pc-edge) !important;
+    border-left: 3px solid var(--pc) !important;
+    border-radius: 6px !important;
+    padding: 3px 6px !important;
+    color: var(--ink) !important;
+  }
+  html.theme-colour .app-shell .fc-week-item[data-kind="task"] {
+    border-style: dashed !important; border-left-style: solid !important;
+    background: color-mix(in srgb, var(--pc) 6%, white) !important;
+  }
+  html.theme-colour .app-shell .fc-week-day { background: #fff !important; }
+  html.theme-colour .app-shell .fc-week-day.is-today {
+    background: var(--clean-accent-soft) !important; border-color: #bfdbfe !important;
+  }
+  html.theme-colour .app-shell .fc-week-day.is-today > div:first-child { color: var(--clean-accent) !important; }
+  html.theme-colour .app-shell .fc-avatar { background: var(--pc) !important; }
+
+  /* ---- Tasks: coloured dot beside each person in the table ----------- */
+  html.theme-colour .app-shell .fc-person-name[data-person]::before {
+    content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--pc); margin-right: 8px; vertical-align: 0;
+  }
+
+  /* ---- Meals: wish list chips in the asker's colour ------------------ */
+  html.theme-colour .app-shell .fc-wish { border-radius: 999px !important; }
+}
+
+/* ---- Sidebar: a colour per section (desktop) -------------------------- */
+html.theme-colour .nav-rail [data-nav="today"]       { --nav: #2684ff; }
+html.theme-colour .nav-rail [data-nav="calendar"]    { --nav: #5b6cf0; }
+html.theme-colour .nav-rail [data-nav="tasks"]       { --nav: #10b9a7; }
+html.theme-colour .nav-rail [data-nav="ideas"]       { --nav: #f0a500; }
+html.theme-colour .nav-rail [data-nav="meals"]       { --nav: #ff5f87; }
+html.theme-colour .nav-rail [data-nav="inputs"]      { --nav: #8a5cff; }
+html.theme-colour .nav-rail [data-nav="finances"]    { --nav: #1f9d63; }
+html.theme-colour .nav-rail [data-nav="investments"] { --nav: #ff8a1c; }
+html.theme-colour .nav-rail [data-nav="how"]         { --nav: #7457e8; }
+html.theme-colour .nav-rail [data-nav="uploads"]     { --nav: #35bdf4; }
+
+@media (min-width: 901px) {
+  /* Icon sits on a pastel tile in its section colour */
+  html.theme-colour .nav-rail nav button[data-nav] > span {
+    background: color-mix(in srgb, var(--nav) 14%, white) !important;
+    border-radius: 10px !important;
+    display: grid !important; place-items: center;
+  }
+  html.theme-colour .nav-rail nav button[data-nav] .nav-line-icon {
+    color: var(--nav) !important;
+    stroke-width: 2;
+  }
+  html.theme-colour .nav-rail nav button[data-nav]:hover > span {
+    background: color-mix(in srgb, var(--nav) 22%, white) !important;
+  }
+  /* Current page: tile goes solid, icon white; label blue as in clean */
+  html.theme-colour .nav-rail nav button[data-nav].active > span {
+    background: var(--nav) !important;
+  }
+  html.theme-colour .nav-rail nav button[data-nav].active .nav-line-icon { color: #fff !important; }
+  html.theme-colour .nav-rail nav button.active:before { display: none !important; }
+}
+
+/* ---- Phone bottom bar: coloured icons, no tiles (keeps it light) ------ */
+@media (max-width: 900px) {
+  html.theme-colour .nav-rail nav button[data-nav] .nav-line-icon { color: var(--nav) !important; }
+}

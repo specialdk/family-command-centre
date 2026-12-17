@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { bucket, whenOf } from "./Tasks.jsx";
 import { expandEvents } from "./rrule.js";
 import { dayKey } from "./MealPlan.jsx";
+import { personKey } from "./person.js";
 
 /* Home on a desktop: use the space. The things that need doing sit at the
    top where the eye lands (To do today, Coming up side by side), the
@@ -79,7 +80,7 @@ export default function DesktopHome({ api, version, viewer, members, allTasks, o
   const eventsOn = (d) => occ.filter((e) => startOfDay(e.startsAt).getTime() === d.getTime());
 
   const taskRow = (t) => (
-    <button key={t.id} type="button" onClick={() => onOpenTask(t)}
+    <button key={t.id} type="button" onClick={() => onOpenTask(t)} className="fc-item fc-task-row" data-person={personKey(t.member)} data-kind="task"
       style={{ display: "flex", gap: 10, alignItems: "center", width: "100%", textAlign: "left", font: "inherit", cursor: "pointer",
                padding: "9px 10px", borderRadius: 12, border: "1px solid var(--line)", background: "#fbfcff", color: "var(--ink)" }}>
       <span className="task-check" title="Tick off" onClick={(ev) => { ev.stopPropagation(); toggleTask(t); }} />
@@ -134,7 +135,7 @@ export default function DesktopHome({ api, version, viewer, members, allTasks, o
             {head("Coming up", "Calendar", () => go("calendar"))}
             <div style={{ display: "grid", gap: 2 }}>
               {occ.slice(0, 8).map((e) => (
-                <div key={`${e.id}-${e.startsAt}`} style={{ display: "flex", gap: 10, padding: "8px 2px", borderBottom: "1px solid var(--line)" }}>
+                <div key={`${e.id}-${e.startsAt}`} className="fc-coming-row" data-person={personKey(e.member)} style={{ display: "flex", gap: 10, padding: "8px 2px", borderBottom: "1px solid var(--line)" }}>
                   <span style={{ width: 4, borderRadius: 4, background: colourOf(e.member), flex: "0 0 auto" }} />
                   <span style={{ width: 86, flex: "0 0 auto", fontSize: 12, color: "var(--muted)", fontWeight: 700 }}>
                     {startOfDay(e.startsAt).getTime() === today.getTime() ? "Today" : fmt(e.startsAt, { weekday: "short", day: "numeric" })}
@@ -156,17 +157,17 @@ export default function DesktopHome({ api, version, viewer, members, allTasks, o
             {head("The week ahead", "Calendar", () => go("calendar"))}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 8 }}>
               {days.map((d, i) => {
-                const items = [...eventsOn(d).map((e) => ({ k: `e${e.id}${e.startsAt}`, t: e.title, c: colourOf(e.member) })),
-                               ...tasksOn(d).map((t) => ({ k: `t${t.id}`, t: t.title, c: colourOf(t.member), task: true }))];
+                const items = [...eventsOn(d).map((e) => ({ k: `e${e.id}${e.startsAt}`, t: e.title, c: colourOf(e.member), p: personKey(e.member) })),
+                               ...tasksOn(d).map((t) => ({ k: `t${t.id}`, t: t.title, c: colourOf(t.member), p: personKey(t.member), task: true }))];
                 return (
-                  <div key={+d} style={{ borderRadius: 14, padding: "8px 8px 10px", minHeight: 140, minWidth: 0,
+                  <div key={+d} className={`fc-week-day${i === 0 ? " is-today" : ""}`} style={{ borderRadius: 14, padding: "8px 8px 10px", minHeight: 140, minWidth: 0,
                                          background: i === 0 ? "color-mix(in srgb, var(--coral) 7%, white)" : "#fbfcff",
                                          border: `1px solid ${i === 0 ? "color-mix(in srgb, var(--coral) 40%, white)" : "var(--line)"}` }}>
                     <div style={{ fontSize: 12, fontWeight: 900, color: i === 0 ? "var(--coral)" : "var(--muted)", marginBottom: 6 }}>
                       {i === 0 ? "Today" : i === 1 ? "Tomorrow" : fmt(d, { weekday: "short", day: "numeric" })}
                     </div>
                     {items.slice(0, 4).map((x) => (
-                      <div key={x.k} title={x.t} style={{ fontSize: 12, lineHeight: 1.3, padding: "2px 0 2px 6px", borderLeft: `3px ${x.task ? "dashed" : "solid"} ${x.c}`,
+                      <div key={x.k} title={x.t} className="fc-week-item" data-person={x.p} data-kind={x.task ? "task" : "event"} style={{ fontSize: 12, lineHeight: 1.3, padding: "2px 0 2px 6px", borderLeft: `3px ${x.task ? "dashed" : "solid"} ${x.c}`,
                                                           marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.t}</div>
                     ))}
                     {items.length > 4 && <div style={{ fontSize: 11, color: "var(--muted)" }}>+{items.length - 4} more</div>}
@@ -211,7 +212,7 @@ export default function DesktopHome({ api, version, viewer, members, allTasks, o
             {head("Family at a glance", "Tasks", () => go("tasks"))}
             {family.map(({ m, open, overdue: o, today: d, help }) => (
               <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0" }}>
-                <span style={{ width: 30, height: 30, borderRadius: 999, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 900, color: "#fff", background: colourOf(m), flex: "0 0 auto" }}>{m.initials}</span>
+                <span className="fc-avatar" data-person={personKey(m)} style={{ width: 30, height: 30, borderRadius: 999, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 900, color: "#fff", background: colourOf(m), flex: "0 0 auto" }}>{m.initials}</span>
                 <strong style={{ flex: 1, fontSize: 14 }}>{m.name}{help ? " 🙋" : ""}</strong>
                 <small style={{ fontWeight: 800, color: o ? "var(--coral)" : open ? "var(--muted)" : "var(--mint)" }}>
                   {o ? `${o} overdue` : d ? `${d} today` : open ? `${open} open` : "all clear ✓"}

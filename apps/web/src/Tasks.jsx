@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { personKey } from "./person.js";
 
 /* Tasks v2 - the accountability screen.
 
@@ -160,7 +161,7 @@ export default function TasksBoard({ tasks, members, viewer, everyone, onOpen, o
                 {people.map((p) => (
                   <tr key={p.id ?? "none"}>
                     <td style={{ ...cellStyle, textAlign: "left", fontWeight: 800, whiteSpace: "nowrap" }}>
-                      <button type="button" onClick={() => pick(p.id, undefined)}
+                      <button type="button" onClick={() => pick(p.id, undefined)} className="fc-person-name" data-person={p.id == null ? undefined : personKey(p)}
                         style={{ border: 0, background: "none", font: "inherit", cursor: "pointer", color: "var(--ink)" }}>
                         {p.name}{helpFor(p.id) && <span title="Has asked for help" style={{ marginLeft: 6 }}>🙋</span>}
                         {noPhone(p.id) && <span title="No phone set up for reminders - they won't get any" style={{ marginLeft: 6, fontSize: 11, color: "var(--coral)", fontWeight: 700 }}>📵 no phone</span>}
@@ -291,7 +292,7 @@ function TaskGroup({ title, items, hot, done, onOpen, onToggle, flat, showName =
       )}
       <div className="today-task-list" style={flat ? { marginTop: 0 } : undefined}>
         {items.map((t) => (
-          <button key={t.id} onClick={() => onOpen(t)}>
+          <button key={t.id} onClick={() => onOpen(t)} className="fc-item fc-task-row" data-person={personKey(t.member)} data-kind="task">
             <span className="task-check" title={done ? "Reopen" : "Tick off"}
               style={done ? { background: "#7fbf8a", borderColor: "#7fbf8a" } : undefined}
               onClick={(ev) => { ev.stopPropagation(); onToggle(t); }}>{done ? "✓" : ""}</span>

@@ -368,6 +368,7 @@ export default function App() {
                 ].filter(Boolean).join(" ")}
                 onClick={() => setTab(item.key)}
                 title={item.label}
+                data-nav={item.key}
               >
                 <span>
                   <span className="nav-emoji">{item.emoji}</span>

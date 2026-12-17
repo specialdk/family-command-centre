@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { usePhone } from "./PhoneHome.jsx";
+import { personKey } from "./person.js";
 
 /* The week's dinners, at the top of Recipes.
 
@@ -95,7 +96,7 @@ function WishList({ plan, viewer, onOpen }) {
       <p className="eyebrow">🙋 WISH LIST · PLAN MY WEEK PUTS THESE FIRST</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
         {plan.requests.map((w) => (
-          <span key={w.id} draggable={!!w.recipeId}
+          <span key={w.id} draggable={!!w.recipeId} className="fc-wish" data-person={personKey(w.member)}
             onDragStart={(e) => { e.dataTransfer.setData("text/recipe-id", String(w.recipeId)); e.dataTransfer.setData("text/plain", String(w.recipeId)); }}
             style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "4px 6px 4px 4px", borderRadius: 999, border: "1px solid var(--line)", background: "#fffaf0", cursor: w.recipeId ? "grab" : "default" }}>
             <span style={{ width: 30, height: 30, borderRadius: 999, overflow: "hidden", flex: "0 0 auto" }}><Thumb recipe={w.recipe} fill /></span>

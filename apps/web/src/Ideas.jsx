@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { aName } from "./assistant.js";
+import { personKey } from "./person.js";
 
 /* The ideas board. Cards show only the title and a line of about fifteen
    words; everything else - the fuller summary, the history of what was said
@@ -94,6 +95,7 @@ export default function Ideas({ api, viewer, members, version, onTalk, onOpenPla
               <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", marginTop: 12 }}>
                 {items.map((i) => (
                   <button key={i.id} type="button" onClick={() => (i.isPlan && onOpenPlan ? onOpenPlan(i.id) : setOpenId(i.id))}
+                    className={`fc-item fc-idea${i.isPlan ? " is-plan-idea" : ""}`} data-person={personKey(i.author)} data-kind="idea"
                     style={{
                       textAlign: "left", cursor: "pointer", border: "1px solid var(--line)", borderRadius: 14,
                       /* A plan waiting for a date gets the plan's gold edge. */
