@@ -225,7 +225,8 @@ const IDEA_TOOLS = [
       "The person's Workspaces (the app called them Ideas before - treat the two words as the same): their own " +
       "plus any shared with them. With no idea given, it lists them and says which one is open in the app right " +
       "now - that is the one \"this workspace\" or \"this idea\" means. Pass idea (a few words of its title) to read " +
-      "one in full: summary, research findings, notes and tasks. Read it before adding research, so you build on " +
+      "one in full: summary, research findings, notes and tasks. Reading one makes it the current workspace, so when " +
+      "the person says \"go to the X one\" or \"open X\" (often by voice, with no app open), call this with its title. Read it before adding research, so you build on " +
       "what is there rather than repeating it.",
     inputSchema: { type: "object", properties: { idea: { type: "string", description: "Optional - a few words of its title" } } },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }

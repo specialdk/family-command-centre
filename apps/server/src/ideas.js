@@ -509,7 +509,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
       const ideas = (await visibleIdeas(viewer)).slice(0, 40);
       if (!ideas.length) return "No workspaces yet.";
       const open = await currentFor(viewer);
-      return (open ? `Open in the app most recently: [idea ${open.idea.id}] "${open.idea.title}" (opened ${open.when}).\n` : "") + ideas.map((i) =>
+      return (open ? `Current workspace (last opened in the app or read here): [idea ${open.idea.id}] "${open.idea.title}" (opened ${open.when}).\n` : "") + ideas.map((i) =>
         `- [idea ${i.id}] "${i.title}" (${STATUS_WORD[i.status]}, ${i.authorId === viewer.id ? "yours" : `raised by ${i.author?.name || "someone"}`}, ` +
         `${i.visibility === "PRIVATE" ? "private" : i.visibility === "PARENTS" ? "shared with parents" : "shared with family"}) - ${i.shortLine}`
       ).join("\n");
@@ -528,7 +528,15 @@ export function createIdeas({ prisma, familyTz, openai }) {
         entries: { where: ownTalkOnly(viewer), orderBy: { createdAt: "asc" }, include: { author: true } }
       }
     });
+    /* Reading one in ChatGPT (e.g. by voice in the car, no app open) makes it
+       the person's current workspace, as opening it in the app does - so a
+       later "save that here" lands in the one being talked about. */
+    if (viewer?.id) {
+      await prisma.familyMember.update({ where: { id: viewer.id }, data: { lastIdeaId: i.id, lastIdeaAt: new Date() } })
+        .catch((e) => console.error("current workspace not saved:", e?.message || e));
+    }
     return [
+      `Now the current workspace: [idea ${i.id}] - "this workspace" means this one until another is opened.`,
       `"${i.title}" - ${STATUS_WORD[i.status]}, raised by ${i.author?.name || "someone"}, ${SHARED_WITH[i.visibility]}.`,
       `Summary: ${i.summary || i.shortLine}`,
       i.findings ? `Findings so far (Markdown):\n${i.findings}` : "Findings so far: none yet.",
@@ -603,7 +611,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
       data: { findings: next, ...(i.status === "NEW" ? { status: "DISCUSSING" } : {}) }
     });
     await prisma.ideaEntry.create({ data: { ideaId: i.id, kind: "NOTE", authorId: viewer?.id ?? null, text: `Research added: ${title}` } });
-    return `Saved under "${title}" in the workspace "${i.title}"${guessed ? " (the one open in the app - say so, in case they meant another)" : ""}.`;
+    return `Saved under "${title}" in the workspace "${i.title}"${guessed ? " (the current one - say which, in case they meant another)" : ""}.`;
   }
 
   /* Delete by voice or text. Same rule as the app's Delete button, plus a
