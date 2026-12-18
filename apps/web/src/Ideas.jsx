@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { aName } from "./assistant.js";
 import { personKey } from "./person.js";
 import { RichText, RichEditor } from "./richtext.jsx";
+import Attachments from "./Attachments.jsx";
 
 /* Workspaces (called Ideas until 17 Dec 2026 - the code still says "idea").
    The ideas board. Cards show only the title and a line of about fifteen
@@ -227,6 +228,8 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
                 </p>
               )}
             </div>
+
+            <Attachments ideaId={idea.id} viewer={viewer} />
 
             <div className="sheet-row" style={{ marginTop: 14 }}>
               <label>Status

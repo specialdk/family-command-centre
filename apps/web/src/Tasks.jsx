@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import Attachments from "./Attachments.jsx";
 import { personKey } from "./person.js";
 
 /* Tasks v2 - the accountability screen.
@@ -413,6 +414,8 @@ export function TaskSheet({ task, members, viewer, onCancel, onSave, onDelete })
           <input type="checkbox" checked={d.needsHelp} onChange={(e) => set({ needsHelp: e.target.checked })} />
           🙋 Needs help with this
         </label>
+
+        {editing && <Attachments taskId={task.id} viewer={viewer} />}
 
         {error && <div className="alert">{error}</div>}
 

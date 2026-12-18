@@ -571,6 +571,7 @@ export default function App() {
       )}
       {focusTaskId && data && (
         <TaskCard
+          viewer={viewer}
           task={(data.tasks || []).find((t) => t.id === focusTaskId) || null}
           planTitle={(() => {
             const t = (data.tasks || []).find((x) => x.id === focusTaskId);

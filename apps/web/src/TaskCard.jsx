@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { aName } from "./assistant.js";
+import Attachments from "./Attachments.jsx";
 
 /* What a reminder opens onto. One task, two ways to answer it:
 
@@ -21,7 +22,7 @@ const when = (t) => {
   return "No time set";
 };
 
-export default function TaskCard({ task, planTitle = null, onClose, onDone, onReopen, onEdit, onTalk }) {
+export default function TaskCard({ task, planTitle = null, viewer = null, onClose, onDone, onReopen, onEdit, onTalk }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,6 +52,7 @@ export default function TaskCard({ task, planTitle = null, onClose, onDone, onRe
               {[task.member?.name || "Unallocated", when(task), planTitle ? `Part of ${planTitle}` : null].filter(Boolean).join(" · ")}
             </p>
             {task.notes && <p style={{ margin: "10px 0 0" }}>{task.notes}</p>}
+            <Attachments taskId={task.id} viewer={viewer} compact />
 
             {task.status === "DONE" ? (
               <>

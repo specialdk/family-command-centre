@@ -1,3 +1,4 @@
+import Attachments from "./Attachments.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePhone } from "./PhoneHome.jsx";
 import { aName } from "./assistant.js";
@@ -918,6 +919,10 @@ function EventSheet({ draft, setDraft, members, calendars, onCancel, onCreate, o
           <PlanSection eventId={draft.id} draft={draft} members={members} viewer={viewer}
                        tasks={allTasks.filter((t) => t.eventId === draft.id)} plan={plan}
                        onOpenPlan={onOpenPlan ? () => { onCancel?.(); onOpenPlan(draft.id); } : null} />
+        )}
+
+        {editing && !draft.busy && Number.isInteger(Number(draft.id)) && (
+          <Attachments eventId={Number(draft.id)} viewer={viewer} />
         )}
 
         {draft.isSeries && (

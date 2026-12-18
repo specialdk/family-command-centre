@@ -17,6 +17,7 @@ import { createPlan, createShopping } from "./plan.js";
 import { reduceEvents } from "./visibility.js";
 import { createPasskeys } from "./passkeys.js";
 import { createMcp } from "./mcp.js";
+import { createAttachments } from "./attachments.js";
 
 // The server works in the family's time zone, not the host's (Railway is UTC).
 // Recurring events are expanded with local-time date maths, so on UTC a
@@ -440,6 +441,8 @@ const mcp = createMcp({ prisma, sign, familyTz: FAMILY_TZ, notify, whenLabel, id
 app.all("/mcp/:key", mcp.route);
 
 app.use("/api/ideas", ideas.router);
+const attachments = createAttachments({ prisma });
+app.use("/api/attachments", attachments.router);
 app.use("/api/recipes", createRecipes({ prisma }).router);
 const plan = createPlan({ prisma, familyTz: FAMILY_TZ });
 app.use("/api/plan", plan.router);

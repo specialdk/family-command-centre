@@ -33,3 +33,16 @@
   padding: 10px 12px; font: 14px/1.5 ui-monospace, Consolas, monospace; color: var(--ink); background: #fff;
 }
 .rt-preview { padding: 10px 12px; min-height: 120px; }
+
+/* Attachments (Attachments.jsx) */
+.attachment-list { list-style: none !important; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.attachment-list li {
+  display: flex !important; align-items: center; gap: 8px; min-width: 0;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 14px;
+}
+.attachment-list li > a:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; font-weight: 500; }
+.attachment-list li > a:first-of-type:hover { color: var(--navy); text-decoration: underline; }
+.attachment-list small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.attachment-action { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 4px; text-decoration: none; }
+.attachment-action:hover { color: var(--ink); }
+@media (max-width: 700px) { .attachment-list small { display: none; } }

@@ -95,6 +95,7 @@ model FamilyMember {
   tasks            Task[]
   taskLists        TaskList[]
   externalAccounts ExternalAccount[]
+  attachments      Attachment[]
   activity         ActivityLog[]
   shoppingAdded    ShoppingItem[]
   noticesFor       Notification[]     @relation("NoticeFor")
@@ -174,6 +175,7 @@ model Event {
   recurrenceInstances Event[] @relation("EventRecurrence")
   /// Tasks that belong to this event. An event with any is a "Plan".
   tasks               Task[]  @relation("PlanTasks")
+  attachments         Attachment[]
   /// Set on an instance that was moved, so the series knows which one it replaces.
   originalStartsAt    DateTime?
   cancelled           Boolean @default(false)
@@ -247,6 +249,7 @@ model Task {
   children     Task[]    @relation("Subtasks")
   recurrenceRule String?
   position       Int     @default(0)
+  attachments    Attachment[]
 
   source       Source    @default(LOCAL)
   externalId   String?
@@ -477,6 +480,7 @@ model Idea {
 
   entries IdeaEntry[]
   tasks   Task[]
+  attachments Attachment[]
 
   @@index([status])
 }
@@ -599,4 +603,37 @@ model Passkey {
   lastUsedAt   DateTime?
 
   @@index([memberId])
+}
+
+// ---------------------------------------------------------- attachments
+
+/// A file on a task, an event or a workspace (idea) - a permission slip, an
+/// invoice, a completed form. Kept in the database itself, so there is no
+/// separate storage to set up or hand over (fine at family scale: a few
+/// hundred files of a few MB). Kept when its task is done; goes when its task,
+/// event or workspace is deleted. Exactly one of taskId, eventId, ideaId.
+model Attachment {
+  id           Int           @id @default(autoincrement())
+  fileName     String
+  mimeType     String
+  size         Int
+  data         Bytes
+  taskId       Int?
+  task         Task?         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  eventId      Int?
+  event        Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ideaId       Int?
+  idea         Idea?         @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  addedById    Int?
+  addedBy      FamilyMember? @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  /// "upload" from the app, or "gmail" when copied out of an email.
+  origin       String        @default("upload")
+  /// For files copied from an email: who sent it and its subject.
+  emailFrom    String?
+  emailSubject String?
+  createdAt    DateTime      @default(now())
+
+  @@index([taskId])
+  @@index([eventId])
+  @@index([ideaId])
 }
