@@ -33,7 +33,7 @@ export const IDEA_TOOLS = [
       properties: {
         title: { type: "string", description: "A few words, e.g. \"Gold Coast trip in the school holidays\"" },
         short_line: { type: "string", description: "About fifteen words: what the board shows" },
-        summary: { type: "string", description: "Three to five sentences covering everything said" },
+        summary: { type: "string", description: "Three to five sentences covering everything said. Markdown allowed (**bold**, - bullets, 1. numbered, ## headings) when it helps or they ask for it" },
         visibility: { type: "string", enum: ["family", "parents", "private"],
           description: "Default private - just them. Only family or parents if they ask to share it with everyone or with the parents." }
       },
@@ -52,7 +52,7 @@ export const IDEA_TOOLS = [
         idea: { type: "string", description: "Enough of its title to find it. Omit if you were opened on this idea." },
         title: { type: "string", description: "Only if the idea has changed enough to need a new name" },
         short_line: { type: "string", description: "About fifteen words, rewritten" },
-        summary: { type: "string", description: "Three to five sentences, rewritten to cover everything" },
+        summary: { type: "string", description: "Three to five sentences, rewritten to cover everything. Keep any Markdown formatting it already has (headings, **bold**, lists, links), and use Markdown when they ask for a list, a heading or bold" },
         note: { type: "string", description: "What was just added, in one line" }
       },
       required: ["short_line", "summary"]
@@ -230,7 +230,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
           data: {
             title: clip(args.title, 120),
             shortLine: clip(args.short_line, 200),
-            summary: clip(args.summary, 2000) || recent.summary
+            summary: clip(args.summary, 4000) || recent.summary
           }
         });
         if (transcript) {
@@ -248,7 +248,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
         data: {
           title: clip(args.title, 120),
           shortLine: clip(args.short_line, 200),
-          summary: clip(args.summary, 2000) || null,
+          summary: clip(args.summary, 4000) || null,
           visibility: VIS[String(args.visibility || "").toLowerCase()] || "PRIVATE",
           authorId: speaker.id,
           entries: {
@@ -281,7 +281,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
         data: {
           ...(String(args.title || "").trim() ? { title: clip(args.title, 120) } : {}),
           shortLine: clip(args.short_line, 200) || hit.shortLine,
-          summary: clip(args.summary, 2000) || hit.summary,
+          summary: clip(args.summary, 4000) || hit.summary,
           ...(hit.status === "NEW" ? { status: "DISCUSSING" } : {}),
           entries: {
             create: {
@@ -361,6 +361,8 @@ export function createIdeas({ prisma, familyTz, openai }) {
           "You keep a family's ideas board tidy. Given an idea's current card and its full history, " +
           "rewrite the card so it covers everything so far. Reply with only JSON: " +
           "{\"title\": a few words, \"short_line\": about fifteen words, \"summary\": three to five sentences}. " +
+          "The summary is Markdown: keep the formatting the current summary has (headings, **bold**, bullet or numbered lists, links) " +
+          "and extend it in the same style rather than flattening it to plain sentences. " +
           "Australian spelling. Never use he, she, his or her about family members - use names.",
         input: `Current title: ${i.title}\nCurrent line: ${i.shortLine}\nCurrent summary: ${i.summary || ""}\n\nHistory:\n${history}`
       });
@@ -371,7 +373,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
         data: {
           title: clip(j.title, 120) || i.title,
           shortLine: clip(j.short_line, 200) || i.shortLine,
-          summary: clip(j.summary, 2000) || i.summary
+          summary: clip(j.summary, 4000) || i.summary
         }
       });
     } catch (e) {

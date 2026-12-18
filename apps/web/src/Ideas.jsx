@@ -175,7 +175,7 @@ function IdeaSheet({ id, api, viewer, onClose, onChanged, onTalk }) {
   );
   const editLink = (which) => !editing && (
     <button type="button" onClick={() => startEdit(which)}
-      style={{ border: 0, background: "none", color: "var(--navy)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0 }}>Edit</button>
+      style={{ display: "block", margin: "4px 0 0", border: 0, background: "none", color: "var(--navy)", fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0 }}>Edit</button>
   );
 
   const remove = async () => {

@@ -7,6 +7,10 @@
 .rich-text .rt-h2 { font-size: 15px; font-weight: 700; margin: 12px 0 4px; }
 .rich-text .rt-h3 { font-size: 14px; font-weight: 700; margin: 12px 0 4px; color: var(--navy); }
 .rich-text ul, .rich-text ol { margin: 0 0 8px; padding-left: 22px; }
+/* The app's base styles switch list markers off everywhere; put them back here. */
+.rich-text ul { list-style: disc outside !important; }
+.rich-text ol { list-style: decimal outside !important; }
+.rich-text li { display: list-item !important; }
 .rich-text li { margin: 2px 0; }
 .rich-text li.rt-indent { margin-left: 18px; list-style-type: circle; }
 .rich-text a { color: var(--navy); text-decoration: underline; }
