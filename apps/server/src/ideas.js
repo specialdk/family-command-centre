@@ -135,6 +135,12 @@ const clip = (s, n) => String(s || "").trim().slice(0, n);
 /* Findings grow with each piece of research; this keeps one workspace from
    growing without limit (about 30 pages of text). */
 const MAX_FINDINGS = 60000;
+/* Does a summary use Markdown formatting (headings, lists, bold)? An
+   assistant asked to "rewrite the summary" tends to flatten it into plain
+   sentences, so a rewrite that drops formatting the summary had is not saved
+   over it (18 Dec 2026). */
+const hasFormatting = (t) => /(^|\n)\s*(#{1,6}\s|[-*•]\s|\d+[.)]\s)|\*\*[^*\n]+\*\*/.test(String(t || ""));
+const flattens = (before, after) => Boolean(String(after || "").trim()) && hasFormatting(before) && !hasFormatting(after);
 const VIS = { family: "FAMILY", parents: "PARENTS", private: "PRIVATE" };
 const SHARED_WITH = { FAMILY: "shared with the whole family", PARENTS: "shared with the parents", PRIVATE: "just for them" };
 
@@ -219,7 +225,8 @@ export function createIdeas({ prisma, familyTz, openai }) {
       history ? `History:\n${history}` : "",
       "Open with a one-sentence recap of where it got to, then ask what they want to add.",
       "When they are done, call update_idea with the title, short line and summary rewritten to",
-      "cover everything so far. If they ask to turn it into tasks, use ideas_to_tasks."
+      "cover everything so far. The summary is Markdown: keep its headings, **bold** and lists and add to them, never flatten it to plain sentences.",
+      "Research you look up goes in add_research, not the summary. If they ask to turn it into tasks, use ideas_to_tasks."
     ].filter(Boolean).join("\n");
   }
 
@@ -296,12 +303,13 @@ export function createIdeas({ prisma, familyTz, openai }) {
     }
 
     if (name === "update_idea") {
+      const keptFormat = flattens(hit.summary, args.summary);
       await prisma.idea.update({
         where: { id: hit.id },
         data: {
           ...(String(args.title || "").trim() ? { title: clip(args.title, 120) } : {}),
           shortLine: clip(args.short_line, 200) || hit.shortLine,
-          summary: clip(args.summary, 4000) || hit.summary,
+          summary: keptFormat ? hit.summary : (clip(args.summary, 4000) || hit.summary),
           ...(hit.status === "NEW" ? { status: "DISCUSSING" } : {}),
           entries: {
             create: {
@@ -312,6 +320,14 @@ export function createIdeas({ prisma, familyTz, openai }) {
           }
         }
       });
+      if (keptFormat) {
+        return {
+          output: `Updated "${hit.title}" and saved the conversation, but kept the old summary: your rewrite dropped its ` +
+            "formatting (headings, bold, lists). If the summary needs the new points, call update_idea again with the " +
+            `summary in the same Markdown style - keep its headings, bold and lists and add to them. Current summary:\n${hit.summary}`,
+          applied: { kind: "idea", ideaId: hit.id, title: hit.title }
+        };
+      }
       return {
         output: `Updated "${hit.title}". Confirm it in a few words.`,
         applied: { kind: "idea", ideaId: hit.id, title: hit.title }
@@ -393,7 +409,7 @@ export function createIdeas({ prisma, familyTz, openai }) {
         data: {
           title: clip(j.title, 120) || i.title,
           shortLine: clip(j.short_line, 200) || i.shortLine,
-          summary: clip(j.summary, 4000) || i.summary
+          summary: flattens(i.summary, j.summary) ? i.summary : (clip(j.summary, 4000) || i.summary)
         }
       });
     } catch (e) {
