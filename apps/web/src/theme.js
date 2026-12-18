@@ -1,14 +1,14 @@
-/* Look-and-feel switch. Clean is the default (from 15 Dec 2026). Open the
+/* Look-and-feel switch. Colour is the default (from 18 Dec 2026). Open the
    address once with ?theme=... to change it on that device; the choice is
    remembered there.
-     ?theme=clean    - white, quiet, one blue accent (default)
-     ?theme=colour   - clean plus Rhian's colour pass (17 Dec 2026): items in
-                       each person's colour, coloured sidebar icons
+     ?theme=colour   - clean plus Rhian's colour pass: items in each person's
+                       colour, coloured sidebar icons (default)
+     ?theme=clean    - white, quiet, one blue accent
      ?theme=classic  - the original look
    "colour" is layered on top of "clean", so it switches both classes on. */
 const KEY = "fcc-theme";
 const THEMES = ["clean", "colour", "classic"];
-let theme = "clean";
+let theme = "colour";
 try {
   const asked = new URLSearchParams(location.search).get("theme");
   if (THEMES.includes(asked)) localStorage.setItem(KEY, asked);

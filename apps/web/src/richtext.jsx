@@ -18,7 +18,7 @@ const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 /* Inline: **bold**, *italic* / _italic_, `code`, [text](url), bare https links. */
 function inline(text, key = "i") {
   const out = [];
-  const re = /(\*\*([^*]+)\*\*)|(\*([^*\s][^*]*)\*)|(_([^_\s][^_]*)_)|(`([^`]+)`)|(\[([^\]]+)\]\(([^)\s]+)\))|(https?:\/\/[^\s)]+)/g;
+  const re = /(\*\*([^*]+)\*\*)|(\*([^*\s][^*]*)\*)|((?<![A-Za-z0-9])_([^_\s][^_]*?)_(?![A-Za-z0-9]))|(`([^`]+)`)|(\[([^\]]+)\]\(([^)\s]+)\))|(https?:\/\/[^\s)]+)/g;
   let last = 0, m, n = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
