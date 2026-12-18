@@ -83,6 +83,23 @@ export const IDEA_TOOLS = [
       },
       required: ["tasks"]
     }
+  },
+  {
+    name: "add_research",
+    description:
+      "Save research findings to a workspace (an idea - the same thing). Use after you have looked " +
+      "something up with web_search for a workspace, or when they say \"save that to the workspace\". " +
+      "Each call is added under its own dated heading and never replaces earlier findings, so save only " +
+      "what is new. Tell them the gist in a sentence or two; the detail goes in findings.",
+    parameters: {
+      type: "object",
+      properties: {
+        idea: { type: "string", description: "Enough of its title to find it. Omit if you were opened on this idea, or to use the one last opened in the app." },
+        heading: { type: "string", description: "What this research was about, a few words" },
+        findings: { type: "string", description: "Succinct dot points in Markdown (- bullets, **bold**, [links](https://...))" }
+      },
+      required: ["heading", "findings"]
+    }
   }
 ];
 export const IDEA_NAMES = new Set(IDEA_TOOLS.map((t) => t.name));
@@ -210,6 +227,9 @@ export function createIdeas({ prisma, familyTz, openai }) {
   async function runTool(name, args, { speaker, transcript, aboutIdeaId }) {
     if (!speaker) {
       return { output: "You do not know who is speaking, so you cannot save ideas. Ask them to choose who they are in \"Viewing as\" first." };
+    }
+    if (name === "add_research") {
+      return { output: await addResearch(args, speaker, aboutIdeaId) };
     }
 
     if (name === "save_idea") {
@@ -528,7 +548,11 @@ export function createIdeas({ prisma, familyTz, openai }) {
   }
 
   /* Which workspace: the words given, or else the one open in the app. */
-  async function pick(words, viewer) {
+  async function pick(words, viewer, fallbackId = null) {
+    if (!String(words || "").trim() && fallbackId) {
+      const { hit } = await findIdea("", viewer, fallbackId);
+      if (hit) return { hit };
+    }
     if (String(words || "").trim()) {
       const { hit, many } = await findIdea(words, viewer);
       if (hit) return { hit };
@@ -545,10 +569,10 @@ export function createIdeas({ prisma, familyTz, openai }) {
 
   /* Research from ChatGPT, added under its own dated heading. Never replaces
      what is there, so earlier findings are not lost. */
-  async function addResearch({ idea, heading, findings }, viewer) {
+  async function addResearch({ idea, heading, findings }, viewer, fallbackId = null) {
     const text = String(findings || "").trim();
     if (!text) return "Nothing to save - pass the findings.";
-    const { hit, guessed, error } = await pick(idea, viewer);
+    const { hit, guessed, error } = await pick(idea, viewer, fallbackId);
     if (error) return error;
     const i = await prisma.idea.findUnique({ where: { id: hit.id } });
     const title = clip(heading, 120) || "Research";
