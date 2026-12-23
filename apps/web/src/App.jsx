@@ -8,7 +8,7 @@ import TasksBoard, { TaskSheet, bucket, whenOf } from "./Tasks.jsx";
 import Ideas from "./Ideas.jsx";
 import RecipeBook from "./RecipeBook.jsx";
 import Meals, { recallMealsTab } from "./Meals.jsx";
-import DesktopHome from "./DesktopHome.jsx";
+import HomeBoard, { HomeHeading, WallView } from "./HomeBoard.jsx";
 import PlanWindow from "./PlanWindow.jsx";
 import { TonightCard } from "./MealPlan.jsx";
 import { usePhone, PhoneDay, NoticeLine, PhoneTiles, JadeBar, ThisPhone, ScopeToggle, JadeOrb } from "./PhoneHome.jsx";
@@ -100,6 +100,7 @@ export default function App() {
   const [viewingId, setViewingId] = useState("");
   const [needWho, setNeedWho] = useState(false);
   const [scope, setScope] = useState("mine");   // "mine" | "everyone"
+  const [wall, setWall] = useState(false);      // the family Home, full screen
   const [composing, setComposing] = useState(false);
   const [history, setHistory]     = useState(null);   // null = closed
   const [moreOpen, setMoreOpen]   = useState(false);
@@ -352,6 +353,16 @@ export default function App() {
   const current  = tab === SETTINGS.key ? SETTINGS : (nav.find((n) => n.key === tab) || nav[0]);
   const parents  = data.members.filter((m) => m.role === "PARENT").slice(0, 2);
 
+  /* Everything the desktop Home needs. Just me and Everyone differ only in
+     what `mine` lets through; the Wall view is the
+     Everyone version, full screen. */
+  const homeBoard = {
+    api, version: ideasVersion, viewer, members: data.members, tasks: boardTasks.filter(mine), chores: myChores, events: scopedEvents,
+    notices, onRead: markNoticesRead, onHistory: openHistory, onCompose: () => setComposing(true),
+    onOpenTask: (t) => setFocusTaskId(t.id), toggleTask, toggleChore,
+    go: (k) => (k === "meals" ? openMeals("plan") : setTab(k))
+  };
+
   return (
     <div className={`app-shell${phone ? " phone-shell" : ""}${phone && tab === "today" ? " on-home" : ""}`}>
       <aside className="nav-rail">
@@ -397,10 +408,12 @@ export default function App() {
       <div className="workspace">
         {!phone && (<>
         <header className="topbar">
+          {tab === "today" ? <HomeHeading viewer={viewer} family={everyone} /> : (
           <div>
             <p className="eyebrow">FAMILY COMMAND CENTRE</p>
             <h1>{current.label}</h1>
           </div>
+          )}
           <div className="topbar-actions">
             <div className="profile-picker">
               <span>Signed in as</span>
@@ -441,14 +454,14 @@ export default function App() {
           </div>
         </header>
 
-        <div className="status-strip">
+        {tab !== "today" && <div className="status-strip">
           <span className={saving ? "status-pulse saving" : "status-pulse"} />
           {openTasks.length} open {openTasks.length === 1 ? "task" : "tasks"} · {upcoming.length} upcoming
           <span className="status-meta">
             {everyone ? "Whole family" : `${viewer?.name || "Personal"}'s view`}
             {isParent ? " · parent" : ""} · {saving ? "Saving…" : "Saved"}
           </span>
-        </div>
+        </div>}
         </>)}
 
         <div className="page-body">
@@ -468,16 +481,7 @@ export default function App() {
           )}
 
           {tab === "today" && !phone && (
-            <DesktopHome
-              api={api} version={ideasVersion} viewer={viewer} members={data.members}
-              allTasks={data.tasks || []} openTasks={openTasks} chores={myChores} events={scopedEvents} everyone={everyone}
-              unread={unread} onHistory={openHistory} onCompose={() => setComposing(true)}
-              noticesEl={unread.length ? (
-                <Notices unread={unread} members={data.members} viewer={viewer}
-                  onCompose={() => setComposing(true)} onRead={markNoticesRead} onHistory={openHistory} />
-              ) : null}
-              onOpenTask={(t) => setFocusTaskId(t.id)} toggleTask={toggleTask} toggleChore={toggleChore}
-              go={(k) => (k === "meals" ? openMeals("plan") : setTab(k))}
+            <HomeBoard {...homeBoard} family={everyone} onWall={() => setWall(true)}
             />
           )}
           {tab === "calendar" && (
@@ -542,6 +546,7 @@ export default function App() {
         </div>
       </div>
 
+      {wall && everyone && <WallView {...homeBoard} onOpenTask={() => {}} onExit={() => setWall(false)} />}
       {planWhich && (
         <PlanWindow
           api={api} which={planWhich} members={data.members} viewer={viewer}

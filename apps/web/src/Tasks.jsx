@@ -37,7 +37,10 @@ export function bucket(t, now) {
   const w = whenOf(t);
   if (!w) return "none";
   const d = new Date(w);
-  if (d < now) return "overdue";
+  /* Only a planned time can be missed during the day. A plain due date lasts
+     until the end of its day, whatever hour it was saved with (9 am from the
+     assistant, 5 pm from the form). */
+  if (t.scheduledFor && d < now) return "overdue";
   const today = startOfDay(now);
   if (d < new Date(today.getTime() + DAY)) return "today";
   if (d < new Date(today.getTime() + 7 * DAY)) return "week";

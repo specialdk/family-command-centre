@@ -1,0 +1,166 @@
+/* ==========================================================================
+   Home board (HomeBoard.jsx) - desktop Home and the Wall view, 23 Dec 2026.
+   Works in all three themes. Colours come from data-person, using the family
+   colours in styles.css, so nothing here names a person's colour twice.
+   ========================================================================== */
+
+.home-board, .hb-heading, .wall-view {
+  --hb-ink: #192452;
+  --hb-soft: #4d5877;
+  --hb-late: #b3261e;
+  --hb-good: #0b6b60;
+  color: var(--hb-ink);
+}
+.home-board { font-size: 16px; }
+
+:is(.home-board) [data-person]            { --hc: var(--family);   --ht: #e8f8ff; }
+:is(.home-board) [data-person="rhian"]    { --hc: var(--rhian);    --ht: #e8f2ff; }
+:is(.home-board) [data-person="danielle"] { --hc: var(--danielle); --ht: #fff0f5; }
+:is(.home-board) [data-person="lachie"]   { --hc: var(--lachie);   --ht: #fff4df; }
+:is(.home-board) [data-person="jack"]     { --hc: var(--jack);     --ht: #e7fbf6; }
+:is(.home-board) [data-person="maddie"]   { --hc: var(--maddie);   --ht: #f2edff; }
+
+/* On Home the page itself is the pale blue and the top bar sits on it. */
+.workspace:has(.home-board) { background: #dfebf8; min-height: 100vh; }
+html .workspace:has(.home-board) .topbar {
+  background: transparent !important; border-color: transparent !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none; padding-bottom: 4px;
+}
+.workspace:has(.home-board) .page-body { padding-top: 14px; padding-bottom: 32px; }
+
+.hb-heading h1 { font-size: 30px !important; font-weight: 700 !important; line-height: 1.15; color: var(--hb-ink) !important; }
+.hb-heading p { margin: 4px 0 0; font-size: 17px; color: var(--hb-soft); }
+
+/* ---- the three columns ---- */
+.home-board {
+  display: grid; gap: 18px; align-items: stretch;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .92fr);
+}
+.hb-card {
+  background: #fff; border: 0; border-radius: 20px; padding: 20px 22px;
+  min-width: 0; text-align: left; color: inherit; font: inherit;
+}
+.hb-card > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 12px; }
+.hb-card h2 { margin: 0; font-size: 24px; font-weight: 700; color: var(--hb-ink); }
+.hb-card > header > span { font-size: 16px; color: var(--hb-soft); }
+.home-board button { font: inherit; color: inherit; cursor: pointer; }
+.home-board small { color: var(--hb-soft); }
+.home-board small.is-late { color: var(--hb-late); font-weight: 700; }
+.home-board small.is-good { color: var(--hb-good); font-weight: 700; }
+.home-board .hb-link { border: 0; background: none; padding: 6px 0; color: #1d4ed8; font-size: 15px; font-weight: 600; }
+.home-board .hb-link:hover { text-decoration: underline; }
+
+/* ---- today ---- */
+.hb-today { display: flex; flex-direction: column; }
+.hb-events { display: flex; flex-direction: column; gap: 6px; margin: 0 -10px; }
+.home-board .hb-event {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  border: 0; background: transparent; border-radius: 14px; padding: 11px 10px;
+}
+.home-board .hb-event:hover { background: #f2f6fc; }
+.home-board .hb-event.is-next { background: #dcebff; }
+.hb-time { flex: 0 0 82px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.hb-what { flex: 1; min-width: 0; }
+.hb-what strong { display: block; font-size: 19px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.hb-what small { display: block; font-size: 15px; margin-top: 2px; }
+.hb-event.is-past { color: #626c88 !important; }
+.hb-event.is-past strong { text-decoration: line-through; font-weight: 500; }
+.hb-avatar {
+  flex: none; width: 42px; height: 42px; border-radius: 50%; border: 4px solid var(--hc); background: var(--ht);
+  color: var(--hb-ink); display: grid; place-items: center; font-size: 15px; font-weight: 700;
+}
+.hb-avatar.small { width: 32px; height: 32px; border-width: 3px; font-size: 12px; }
+.hb-empty { padding: 8px 10px; }
+.hb-empty strong { display: block; font-size: 19px; font-weight: 600; }
+.hb-empty p { margin: 4px 0 6px; color: var(--hb-soft); }
+
+/* ---- tasks ---- */
+.hb-tasks { display: flex; flex-direction: column; }
+.hb-rings { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 18px 8px; align-content: space-evenly; }
+.hb-ring { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.home-board button.hb-ring { border: 0; background: none; padding: 8px 4px; border-radius: 16px; }
+.home-board button.hb-ring:hover { background: #f2f6fc; }
+.hb-ring svg { width: 100%; max-width: 116px; height: auto; display: block; }
+.hb-ring-track { fill: var(--ht); stroke: #dfe5f0; stroke-width: 14; }
+.hb-ring-fill { fill: none; stroke: var(--hc); stroke-width: 14; stroke-linecap: round; }
+.hb-ring text { fill: var(--hb-ink); font-size: 44px; font-weight: 700; }
+.hb-ring-words { text-align: center; }
+.hb-ring-words strong { display: block; font-size: 19px; font-weight: 600; }
+.hb-ring-words small { display: block; font-size: 16px; margin-top: 1px; }
+.hb-ring.is-big { flex-direction: row; gap: 18px; margin-bottom: 14px; }
+.hb-ring.is-big svg { width: 92px; flex: none; }
+.hb-ring.is-big .hb-ring-words { text-align: left; }
+.hb-ring.is-big .hb-ring-words strong { font-size: 20px; }
+.hb-ring.is-big .hb-ring-words small { font-size: 17px; }
+.home-board .hb-back { border: 0; background: none; padding: 0; display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 700; }
+
+.hb-task-list { display: grid; gap: 8px; }
+.hb-task { display: flex; align-items: center; background: var(--ht); border-radius: 14px; }
+.home-board .hb-check { border: 0; background: none; padding: 0; width: 50px; align-self: stretch; min-height: 50px; display: grid; place-items: center; font-size: 0; flex: none; }
+.hb-check::before {
+  content: ""; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--hc); background: #fff;
+  display: grid; place-items: center; font-size: 15px; font-weight: 700; color: var(--hb-ink);
+}
+.hb-check:hover::before { background: var(--ht); }
+.hb-task.is-ticked .hb-check::before { content: "✓"; background: var(--hc); }
+.home-board .hb-task-open { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 10px 14px 10px 0; }
+.hb-task-open strong { display: block; font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.hb-task-open small { display: block; font-size: 15px; margin-top: 2px; }
+.hb-task.is-ticked strong { text-decoration: line-through; font-weight: 500; color: #56607d; }
+
+.hb-routines { margin-top: 18px; }
+.hb-routines h3 { margin: 0 0 6px; font-size: 17px; font-weight: 700; color: var(--hb-ink); }
+.hb-routines > div { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.hb-routines span { flex: 1; min-width: 0; }
+.hb-routines strong { display: block; font-weight: 600; }
+.hb-routines small { font-size: 14px; }
+
+/* ---- right-hand column ---- */
+.hb-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.home-board .hb-dinner { display: flex; align-items: center; gap: 18px; width: 100%; padding: 16px 20px; }
+.hb-dinner img, .hb-plate { width: 88px; height: 88px; border-radius: 50%; flex: none; object-fit: cover; }
+.hb-plate { display: grid; place-items: center; background: #cfe6f5; color: #2b4a75; }
+.hb-dinner small { display: block; font-size: 15px; }
+.hb-dinner strong { display: block; font-size: 21px; line-height: 1.2; font-weight: 700; margin: 3px 0; }
+.home-board .hb-dinner .hb-hint { color: #1d4ed8; font-weight: 600; }
+.hb-note { background: #ffe78a; display: grid; gap: 14px; }
+.home-board .hb-note small, .hb-note p { color: #4d4210; }
+.hb-note small { font-size: 15px; }
+.hb-note strong { display: block; font-size: 21px; line-height: 1.25; font-weight: 700; margin-top: 3px; overflow-wrap: anywhere; }
+.hb-note p { margin: 4px 0 0; }
+.hb-note-actions { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.home-board .hb-note-actions button { border: 0; background: none; padding: 6px 0; font-size: 15px; font-weight: 600; color: #4d4210; display: flex; align-items: center; gap: 7px; }
+.home-board .hb-note-actions button:hover { text-decoration: underline; }
+.hb-later { flex: 1; }
+.home-board .hb-later-row { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 0; }
+.hb-day { flex: 0 0 58px; font-size: 16px; color: var(--hb-soft); }
+.hb-later .hb-what strong { font-size: 17px; }
+.hb-later .hb-what small { font-size: 14px; margin-top: 0; }
+.hb-quiet { margin: 0; color: var(--hb-soft); }
+.home-board .hb-wall-button { align-self: flex-end; border: 0; background: none; padding: 4px 0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--hb-soft); }
+.home-board .hb-wall-button:hover { color: var(--hb-ink); }
+
+/* ---- narrower desktops and tablets ---- */
+@media (max-width: 1280px) {
+  .home-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hb-side { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hb-later { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .home-board, .hb-side { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- wall view: everything scales with the screen ---- */
+.wall-view { position: fixed; inset: 0; z-index: 900; background: #d9e9f8; overflow: auto; padding: 2.4vh 2.2vw 3vh; display: flex; flex-direction: column; gap: 2vh; }
+.wall-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.wall-head h1 { margin: 0; font-size: clamp(28px, 2.7vw, 60px); line-height: 1.1; font-weight: 700; }
+.wall-head p { margin: 4px 0 0; font-size: clamp(17px, 1.35vw, 30px); color: var(--hb-soft); }
+.wall-clock { margin-left: auto; font-size: clamp(48px, 5vw, 110px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wall-clock small { font-size: .38em; margin-left: .25em; color: var(--hb-soft); }
+.wall-exit { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #ffffff80; color: var(--hb-soft); cursor: pointer; display: grid; place-items: center; }
+@media (min-width: 1281px) {
+  .wall-view .home-board { flex: 1; }
+}
+@media (min-width: 1700px) { .wall-view .home-board { zoom: 1.25; } }
+@media (min-width: 2400px) { .wall-view .home-board { zoom: 1.65; } }
+@media (min-width: 3400px) { .wall-view .home-board { zoom: 2.4; } }
