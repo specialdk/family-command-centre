@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { UtensilsCrossed, Megaphone, ArrowLeft, Maximize2, X } from "lucide-react";
+import { UtensilsCrossed, Megaphone, ArrowLeft, Maximize2, ShoppingCart, X } from "lucide-react";
 import { bucket, whenOf } from "./Tasks.jsx";
 import { expandEvents } from "./rrule.js";
 import { dayKey } from "./MealPlan.jsx";
 import { personKey } from "./person.js";
+import WallShopping, { toBuy } from "./WallShopping.jsx";
 import "./home-board.css";
 
 /* The desktop Home (from 23 Dec 2026): one glance, three columns.
@@ -83,7 +84,7 @@ function Ring({ m, s, big, onClick }) {
 }
 
 export default function HomeBoard({ api, version, viewer, members, tasks, chores, events, family, wall, notices, onRead,
-                                     onHistory, onCompose, onOpenTask, toggleTask, toggleChore, go, onWall }) {
+                                     onHistory, onCompose, onOpenTask, toggleTask, toggleChore, go, onWall, shopping, onShopping }) {
   const now = useNow();
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
@@ -268,6 +269,14 @@ export default function HomeBoard({ api, version, viewer, members, tasks, chores
           </span>
         </button>
 
+        {onShopping && (
+          <button type="button" className="hb-card hb-shop" onClick={onShopping}>
+            <ShoppingCart size={30} strokeWidth={1.75} aria-hidden="true" />
+            <span><strong>Shopping list</strong><small>{toBuy(shopping).length ? `${toBuy(shopping).length} to buy` : "Nothing to buy"}</small></span>
+            <b>Add</b>
+          </button>
+        )}
+
         <section className="hb-card hb-note">
           {pinned.length
             ? pinned.map((n) => (
@@ -316,6 +325,7 @@ export default function HomeBoard({ api, version, viewer, members, tasks, chores
 export function WallView({ onExit, panel, ...board }) {
   const now = useNow();
   const [leaving, setLeaving] = useState(false);
+  const [shopping, setShopping] = useState(false);     // the shopping list is open
   useEffect(() => {
     if (!leaving) return undefined;
     const t = setTimeout(() => setLeaving(false), 6000);
@@ -356,7 +366,8 @@ export function WallView({ onExit, panel, ...board }) {
         {leaving && <button type="button" className="wall-leave" onClick={onExit}>Sign out of the panel</button>}
         <button type="button" className="wall-exit" onClick={() => (panel ? setLeaving((v) => !v) : onExit())} aria-label={panel ? "Sign out of the panel" : "Leave wall view"}><X size={22} aria-hidden="true" /></button>
       </header>
-      <HomeBoard {...board} family wall />
+      <HomeBoard {...board} family wall onShopping={() => setShopping(true)} />
+      {shopping && <WallShopping api={board.api} items={board.shopping} onChange={board.onReload} onClose={() => setShopping(false)} />}
     </div>
   );
 }

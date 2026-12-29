@@ -300,6 +300,8 @@ const panelOnly = (handler) => (req, res, next) => (req.panel ? handler(req, res
 app.get("/api/dashboard", panelOnly((req, res) => { setPanelCookies(res); return panel.dashboard(req, res); }));
 app.patch("/api/tasks/:id", panelOnly(panel.tick));
 app.patch("/api/chores/:id", panelOnly(panel.tick));
+app.post("/api/shopping", panelOnly(panel.addItem));
+app.patch("/api/shopping/:id", panelOnly(panel.tickItem));
 
 /* Adding and removing passkeys: only for the person signed in. */
 app.post("/api/passkey/register/options", passkeys.registerOptions);

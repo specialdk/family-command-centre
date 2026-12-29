@@ -373,7 +373,7 @@ export default function App() {
   const homeBoard = {
     api, version: ideasVersion, viewer, members: data.members, tasks: boardTasks.filter(mine), chores: myChores, events: scopedEvents,
     notices, onRead: markNoticesRead, onHistory: openHistory, onCompose: () => setComposing(true),
-    onOpenTask: (t) => setFocusTaskId(t.id), toggleTask, toggleChore,
+    onOpenTask: (t) => setFocusTaskId(t.id), toggleTask, toggleChore, shopping: data.shopping, onReload: load,
     go: (k) => (k === "meals" ? openMeals("plan") : setTab(k))
   };
 
