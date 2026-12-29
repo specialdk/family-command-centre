@@ -74,6 +74,12 @@ const api = async (url, options = {}) => {
   return fromServer(await res.json());
 };
 
+/* This device is the wall panel. Only used to keep trying after a power cut,
+   when the screen is often back before the Wi-Fi is. */
+const PANEL_KEY = "fcc.panel";
+const rememberPanel = (on) => { try { on ? localStorage.setItem(PANEL_KEY, "1") : localStorage.removeItem(PANEL_KEY); } catch {} };
+const recallPanel = () => { try { return localStorage.getItem(PANEL_KEY) === "1"; } catch { return false; } };
+
 const timeOf = (v) => v
   ? new Intl.DateTimeFormat("en-AU", { hour: "numeric", minute: "2-digit" }).format(new Date(v))
   : "Unscheduled";
@@ -99,6 +105,7 @@ export default function App() {
   /* The signed-in person, as the server says - not a setting on the phone. */
   const [viewingId, setViewingId] = useState("");
   const [needWho, setNeedWho] = useState(false);
+  const [panel, setPanel] = useState(false);    // signed in as the wall panel, not a person
   const [scope, setScope] = useState("mine");   // "mine" | "everyone"
   const [wall, setWall] = useState(false);      // the family Home, full screen
   const [composing, setComposing] = useState(false);
@@ -119,20 +126,24 @@ export default function App() {
   /* Switching person always goes through the PIN. */
   const switchPerson = async () => {
     await api("/api/sign-out", { method: "POST" }).catch(() => {});
-    setData(null); setViewingId(""); setJadeOpen(false); setNeedWho(true);
+    setData(null); setViewingId(""); setJadeOpen(false); setPanel(false); rememberPanel(false); setNeedWho(true);
   };
   const signedIn = async (memberId) => {
     setViewingId(String(memberId)); rememberViewer(memberId); setScope("mine"); setTab("today");
     setNeedWho(false); await load();
   };
+  const panelSignedIn = async () => {
+    setViewingId(""); setPanel(true); rememberPanel(true); setNeedWho(false); await load();
+  };
   useEffect(() => {
-    const onWho = () => { setData(null); setNeedWho(true); };
+    const onWho = () => { setData(null); setPanel(false); setNeedWho(true); };
     window.addEventListener("fcc-who", onWho);
     return () => window.removeEventListener("fcc-who", onWho);
   }, []);
   const startFrom = (s) => {
     setSession(s.authenticated);
     if (!s.authenticated) return undefined;
+    if (s.panel) { setPanel(true); rememberPanel(true); return load(); }
     if (!s.memberId) { setNeedWho(true); return undefined; }
     setViewingId(String(s.memberId));
     return load();
@@ -162,9 +173,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    api("/api/session")
+    let timer;
+    const start = () => api("/api/session")
       .then(startFrom)
-      .catch(() => setSession(false));
+      .catch(() => { if (recallPanel()) timer = setTimeout(start, 10000); else setSession(false); });
+    start();
+    return () => clearTimeout(timer);
   }, []);
 
   /* Other devices change things too - a child ticks something off on a
@@ -209,7 +223,7 @@ export default function App() {
 
   const logout = async () => {
     await api("/api/logout", { method: "POST" });
-    setSession(false); setData(null); setViewingId(""); setNeedWho(false);
+    setSession(false); setData(null); setViewingId(""); setPanel(false); rememberPanel(false); setNeedWho(false);
   };
 
   const toggleTask = (t) => mutate(() => api(`/api/tasks/${t.id}`, {
@@ -267,7 +281,7 @@ export default function App() {
   setAssistant(viewer?.assistantName, viewer?.assistantVoice);
   const isParent = viewer?.role === "PARENT";
   // Children always see their own view; only a parent may widen it.
-  const everyone = isParent && scope === "everyone";
+  const everyone = panel || (isParent && scope === "everyone");
 
   /* Unassigned items belong to the whole household, so they stay visible to
      everyone — that is what makes the Unallocated queue work. */
@@ -345,7 +359,7 @@ export default function App() {
     );
   }
 
-  if (needWho) return <SignIn api={api} onDone={signedIn} onLeave={logout} />;
+  if (needWho) return <SignIn api={api} onDone={signedIn} onPanel={panelSignedIn} onLeave={logout} />;
 
   if (!data) return <div className="splash">Loading family dashboard…</div>;
 
@@ -362,6 +376,8 @@ export default function App() {
     onOpenTask: (t) => setFocusTaskId(t.id), toggleTask, toggleChore,
     go: (k) => (k === "meals" ? openMeals("plan") : setTab(k))
   };
+
+  if (panel) return <WallView {...homeBoard} panel onOpenTask={() => {}} onExit={switchPerson} />;
 
   return (
     <div className={`app-shell${phone ? " phone-shell" : ""}${phone && tab === "today" ? " on-home" : ""}`}>

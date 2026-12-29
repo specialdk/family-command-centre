@@ -158,6 +158,7 @@ html .workspace:has(.home-board) .topbar {
 .wall-clock { margin-left: auto; font-size: clamp(48px, 5vw, 110px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wall-clock small { font-size: .38em; margin-left: .25em; color: var(--hb-soft); }
 .wall-exit { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #ffffff80; color: var(--hb-soft); cursor: pointer; display: grid; place-items: center; }
+.wall-leave { min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: #fff; color: #b42318; font-size: 17px; font-weight: 600; cursor: pointer; }
 @media (min-width: 1281px) {
   .wall-view .home-board { flex: 1; }
 }

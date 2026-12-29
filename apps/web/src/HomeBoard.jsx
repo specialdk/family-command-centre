@@ -126,6 +126,16 @@ export default function HomeBoard({ api, version, viewer, members, tasks, chores
   const tasksOf = (m) => tasks.filter((t) => (m.id === null ? !t.memberId : t.memberId === m.id));
   const [openId, setOpenId] = useState(undefined);          // family version: whose list is open
   useEffect(() => { setOpenId(undefined); }, [family]);
+  /* On the wall, someone's list closes a minute after the last touch, so the
+     screen always comes back to the whole family. */
+  useEffect(() => {
+    if (!wall || openId === undefined) return undefined;
+    let t;
+    const again = () => { clearTimeout(t); t = setTimeout(() => setOpenId(undefined), 60000); };
+    again();
+    window.addEventListener("pointerdown", again);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", again); };
+  }, [wall, openId]);
   const people = [...members, ...(tasks.some((t) => !t.memberId && (isDue(t) || doneToday(t))) ? [FAMILY] : [])];
   const opened = family && openId !== undefined ? people.find((m) => m.id === openId) : null;
   const mine = family ? (opened ? tasksOf(opened) : []) : tasks;
@@ -299,10 +309,26 @@ export default function HomeBoard({ api, version, viewer, members, tasks, chores
 }
 
 /* The family version, full screen and nothing else: no menu, no assistant, no
-   names of who is signed in. For trying on a spare screen. It still runs as
-   the signed-in person underneath - a "Family screen" sign-in comes later. */
-export function WallView({ onExit, ...board }) {
+   names of who is signed in. Two ways in:
+     - `panel`: signed in as the family panel, the way to leave a screen up on
+       the wall. Closing it signs the panel out, so it asks first.
+     - otherwise a parent's look at it from Home, still as themselves. */
+export function WallView({ onExit, panel, ...board }) {
   const now = useNow();
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const t = setTimeout(() => setLeaving(false), 6000);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  /* A browser only goes full screen on a touch, so after a restart the panel
+     does it on the first one. */
+  useEffect(() => {
+    if (!panel) return undefined;
+    const fill = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); };
+    window.addEventListener("click", fill);
+    return () => window.removeEventListener("click", fill);
+  }, [panel]);
   useEffect(() => {
     document.documentElement.requestFullscreen?.().catch(() => {});
     /* Keep the screen awake while this is up, where the browser allows it.
@@ -327,7 +353,8 @@ export function WallView({ onExit, ...board }) {
       <header className="wall-head">
         <div><h1>Family today</h1><p>{fmt(now, { weekday: "long", day: "numeric", month: "long" })}</p></div>
         <div className="wall-clock">{clock[0]}<small>{clock[1]}</small></div>
-        <button type="button" className="wall-exit" onClick={onExit} aria-label="Leave wall view"><X size={22} aria-hidden="true" /></button>
+        {leaving && <button type="button" className="wall-leave" onClick={onExit}>Sign out of the panel</button>}
+        <button type="button" className="wall-exit" onClick={() => (panel ? setLeaving((v) => !v) : onExit())} aria-label={panel ? "Sign out of the panel" : "Leave wall view"}><X size={22} aria-hidden="true" /></button>
       </header>
       <HomeBoard {...board} family wall />
     </div>

@@ -5,7 +5,7 @@ import { addPasskey, canPasskey, hasLocalPasskey, passkeyError, passkeySignIn } 
    this says which of the family they are, and the server takes it from
    here - Jade's conversations and private ideas are each person's own.
    The first time someone signs in they choose their PIN. */
-export default function SignIn({ api, onDone, onLeave }) {
+export default function SignIn({ api, onDone, onPanel, onLeave }) {
   const [people, setPeople] = useState(null);
   const [who, setWho] = useState(null);
   const [pin, setPin] = useState("");
@@ -30,6 +30,12 @@ export default function SignIn({ api, onDone, onLeave }) {
   useEffect(() => {
     api("/api/people").then(setPeople).catch((e) => setMessage(e.message));
   }, []);
+
+  const asPanel = async () => {
+    setMessage(""); setBusy(true);
+    try { await api("/api/panel-sign-in", { method: "POST" }); await onPanel(); }
+    catch (e) { setMessage(e.message); setBusy(false); }
+  };
 
   const choosing = who && !who.hasPin;
 
@@ -95,6 +101,10 @@ export default function SignIn({ api, onDone, onLeave }) {
             ))}
             {people === null && !message && <p>Loading…</p>}
           </div>
+          {onPanel && people && (<>
+            <p style={{ marginTop: 18 }}>Or, for a shared screen on the wall</p>
+            <button type="button" onClick={asPanel} disabled={busy}>Family panel</button>
+          </>)}
           {message && <div className="alert">{message}</div>}
           {onLeave && (
             <button type="button" className="chip-button" style={{ marginTop: 14, background: "none", color: "var(--muted)" }} onClick={onLeave}>

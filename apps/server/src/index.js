@@ -18,6 +18,7 @@ import { reduceEvents } from "./visibility.js";
 import { createPasskeys } from "./passkeys.js";
 import { createMcp } from "./mcp.js";
 import { createAttachments } from "./attachments.js";
+import { createPanel, panelMay } from "./panel.js";
 
 // The server works in the family's time zone, not the host's (Railway is UTC).
 // Recurring events are expanded with local-time date maths, so on UTC a
@@ -128,6 +129,15 @@ function whoIs(req) {
   return Number(value.slice(1));
 }
 
+/* The wall panel signs in as itself, not as a person (see panel.js). */
+function isPanel(req) {
+  const [value, signature] = String(req.cookies?.[WHO_COOKIE] || "").split(".");
+  if (value !== "panel" || !signature) return false;
+  const a = Buffer.from(signature);
+  const b = Buffer.from(sign(value));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 const hashPin = (pin) => {
   const salt = crypto.randomBytes(16).toString("hex");
   return `${salt}:${crypto.scryptSync(pin, salt, 32).toString("hex")}`;
@@ -170,6 +180,15 @@ function setWhoCookie(res, id) {
   });
 }
 
+/* A wall screen should never ask for the password again on its own, so both
+   cookies are renewed each time the panel reads the dashboard. */
+function setPanelCookies(res) {
+  setFamilyCookie(res);
+  res.cookie(WHO_COOKIE, `panel.${sign("panel")}`, {
+    httpOnly: true, secure: PROD, sameSite: "lax", maxAge: 1000 * 60 * 60 * 24 * 365
+  });
+}
+
 /* A passkey proves both things at once - this is the family's app, and this
    is the person - so signing in with one sets both cookies and skips the
    family password. */
@@ -184,7 +203,7 @@ app.get("/api/session", async (req, res) => {
   const authenticated = validAuth(req);
   const id = authenticated ? whoIs(req) : null;
   const member = id ? await prisma.familyMember.findUnique({ where: { id }, select: { id: true } }) : null;
-  res.json({ authenticated, memberId: member?.id ?? null });
+  res.json({ authenticated, memberId: member?.id ?? null, panel: authenticated && isPanel(req) });
 });
 
 app.post("/api/login", (req, res) => {
@@ -240,6 +259,13 @@ app.post("/api/sign-in", async (req, res) => {
   res.json({ ok: true, memberId: id, firstTime });
 });
 
+/* The wall panel: no PIN, because it gets less than any person does. Leaving
+   it for someone's own account still takes that person's PIN. */
+app.post("/api/panel-sign-in", (_req, res) => {
+  setPanelCookies(res);
+  res.json({ ok: true });
+});
+
 app.post("/api/sign-out", (_req, res) => {
   res.clearCookie(WHO_COOKIE);
   res.json({ ok: true });
@@ -248,7 +274,13 @@ app.post("/api/sign-out", (_req, res) => {
 /* Everything past here needs to know who is asking. Where a route reads who
    is acting - `actorId`, `?viewer=`, Jade's `speaker` - the signed-in person
    replaces whatever the browser sent, so no screen can act as someone else. */
+const panel = createPanel({ prisma, describeRecurrence });
 app.use("/api", async (req, res, next) => {
+  if (isPanel(req)) {
+    if (!panelMay(req.method, req.path)) return res.status(403).json({ error: "Not on the family panel." });
+    req.panel = true;
+    return next();
+  }
   const id = whoIs(req);
   const me = id ? await prisma.familyMember.findUnique({ where: { id } }) : null;
   if (!me) return res.status(401).json({ error: "Who's this?", who: true });
@@ -262,6 +294,12 @@ app.use("/api", async (req, res, next) => {
   }
   next();
 });
+
+/* The panel's own versions of the routes it shares with people. */
+const panelOnly = (handler) => (req, res, next) => (req.panel ? handler(req, res) : next());
+app.get("/api/dashboard", panelOnly((req, res) => { setPanelCookies(res); return panel.dashboard(req, res); }));
+app.patch("/api/tasks/:id", panelOnly(panel.tick));
+app.patch("/api/chores/:id", panelOnly(panel.tick));
 
 /* Adding and removing passkeys: only for the person signed in. */
 app.post("/api/passkey/register/options", passkeys.registerOptions);
