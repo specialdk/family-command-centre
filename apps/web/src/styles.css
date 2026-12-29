@@ -9348,3 +9348,13 @@ button.calendar-card { display: block; width: 100%; text-align: left; border: 0;
 .sheet-card label.sheet-check input { flex: 0 0 auto; margin: 0; }
 /* "Plan" and "0 of 2 done" were running together. */
 .plan-head { gap: 8px; justify-content: flex-start; }
+
+/* Calendar day names stay at the top while a full week or month scrolls
+   under them (Rhian, 30 Dec 2026). The grids need `clip`, not `hidden`:
+   hidden makes the grid its own scroll box and the names never stick. Only
+   where the panel does not scroll sideways (above 980px) - Day view already
+   holds its own header. */
+@media (min-width: 981px) {
+  .week-grid, .month-grid { overflow: clip; }
+  .week-day-head, .month-weekday { position: sticky; top: 0; z-index: 6; }
+}
