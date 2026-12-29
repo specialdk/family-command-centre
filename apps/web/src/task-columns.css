@@ -1,0 +1,73 @@
+/* The Tasks board on a computer (TaskColumns.jsx), over 1100px wide.
+   166px is the top bar, the status line and the page's own padding. */
+.page-body:has(.tc-page) { padding: 14px 32px 20px; }
+.tc-page { display: flex; flex-direction: column; gap: 14px; height: max(460px, calc(100vh - 166px)); color: var(--ink); }
+
+.tc-summary {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px;
+}
+.tc-summary > .calendar-add-item { margin-left: auto; }
+.tc-summary h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.tc-counts { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; color: #566072; font-size: 15px; }
+.tc-counts b { font-size: 18px; font-weight: 700; color: var(--ink); }
+.tc-counts .is-late, .tc-counts .is-late b { color: #b42318; font-weight: 600; }
+.tc-done { border: 0; background: none; padding: 8px 0; font: inherit; color: #0b6b60; cursor: pointer; }
+.tc-done b { color: inherit; }
+.tc-done u { margin-left: 8px; color: var(--navy); font-weight: 600; text-decoration: none; }
+.tc-done:disabled { cursor: default; color: #566072; }
+.tc-done:not(:disabled):hover u { text-decoration: underline; }
+.tc-plan {
+  display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 14px; text-align: left;
+  border: 1px solid #d2ae3c; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; color: inherit; cursor: pointer;
+}
+.tc-plan:hover { background: #fffbeb; }
+.tc-plan strong { font-weight: 600; }
+.tc-plan span { color: #566072; }
+.tc-plan em { font-style: normal; font-weight: 600; color: #b42318; }
+.tc-link { border: 0; background: none; padding: 8px 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
+
+.tc-people { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tc-person {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; color: inherit; cursor: pointer;
+}
+.tc-person:hover { background: #f7f9fd; }
+.tc-person[aria-pressed="true"] { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); background: #eff6ff; }
+.tc-person > span:last-child { min-width: 0; }
+.tc-person strong { display: block; font-size: 15px; font-weight: 600; }
+.tc-person small { display: block; font-size: 13px; color: #566072; }
+.tc-person small.is-late { color: #b42318; font-weight: 600; }
+.tc-who {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%;
+  border: 3px solid var(--pc, #13a9d6); background: #fff; font-size: 11px; font-weight: 700; color: var(--ink);
+}
+
+.tc-board { flex: 1 1 0; min-height: 0; display: flex; gap: 14px; }
+.tc-col {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px;
+}
+.tc-col.is-empty { flex: 0 0 122px; }
+.tc-col > header {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--line); background: #f7f9fd; font-weight: 600;
+}
+.tc-col h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.tc-col.is-late > header { background: #fff1f0; color: #b42318; }
+.tc-col > p { margin: 14px; color: #566072; font-size: 14px; }
+.tc-col > ul {
+  flex: 1 1 0; min-height: 0; margin: 0; padding: 10px; list-style: none; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: #9aa8c4 #edf1f8;
+}
+.tc-card { flex: none; display: flex; align-items: flex-start; border: 1px dashed var(--line); border-radius: 10px; }
+.tc-tick { flex: none; border: 0; background: none; padding: 12px 8px 12px 12px; cursor: pointer; }
+.tc-tick i { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #6d62d9; border-radius: 50%; background: #fff; font-style: normal; font-size: 13px; font-weight: 700; color: #fff; }
+.tc-tick:hover i { background: #e6e3fb; }
+.tc-tick.is-done i { background: #2f7d4f; border-color: #2f7d4f; }
+.tc-open { flex: 1 1 0; min-width: 0; border: 0; background: none; padding: 11px 10px 11px 2px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.tc-open strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.tc-open strong.is-done { color: #566072; text-decoration: line-through; }
+.tc-open small { display: block; margin-top: 3px; font-size: 13px; color: #566072; }
+.tc-open small.is-late { color: #b42318; }
+.tc-card > .tc-who { margin: 9px 10px 0 0; }

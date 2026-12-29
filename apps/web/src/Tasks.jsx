@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Attachments from "./Attachments.jsx";
 import { personKey } from "./person.js";
+import TaskColumns from "./TaskColumns.jsx";
 
 /* Tasks v2 - the accountability screen.
 
@@ -8,6 +9,9 @@ import { personKey } from "./person.js";
    person, a column per urgency; every number is a filter. On a phone the
    same thing is a strip of counts for yourself, or one line per person when
    a parent widens it to Everyone.
+
+   On a computer the whole page is a board instead, a column per urgency
+   (TaskColumns.jsx).
 
    Below: the tasks themselves, grouped by urgency. A row opens the task
    card; only the circle ticks it off, so a stray tap cannot undo anything.
@@ -60,8 +64,7 @@ const fmtWhen = (t) => {
   return bits.join(" · ");
 };
 
-const usePhone = () => {
-  const q = "(max-width: 700px)";
+const useScreen = (q) => {
   const [phone, setPhone] = useState(() => { try { return window.matchMedia(q).matches; } catch { return false; } });
   useEffect(() => {
     try {
@@ -73,6 +76,7 @@ const usePhone = () => {
   }, []);
   return phone;
 };
+const usePhone = () => useScreen("(max-width: 700px)");
 
 const cellStyle = { padding: "8px 10px", textAlign: "center", borderTop: "1px solid var(--line)" };
 const numButton = (hot, active) => ({
@@ -84,6 +88,7 @@ const numButton = (hot, active) => ({
 
 export default function TasksBoard({ tasks, members, viewer, everyone, onOpen, onToggle, onAdd, scopeToggle = null, plans = [], onOpenPlan }) {
   const phone = usePhone();
+  const wide = useScreen("(min-width: 1101px)");
   const [filter, setFilter] = useState(null);   // { memberId, group } - either may be undefined
   /* Who has a phone set up for reminders. A reminder to someone with no
      device goes nowhere, silently - so say so where the parents look. */
@@ -129,6 +134,36 @@ export default function TasksBoard({ tasks, members, viewer, everyone, onOpen, o
 
   const cols = [...GROUPS.filter((g) => g.key !== "none"), { key: "done", label: "Done this week" }];
   const nameOf = (id) => id == null ? "Unallocated" : (members.find((m) => m.id === id)?.name || "Someone");
+
+  if (wide) {
+    /* Every urgency is on screen at once, so only the person filters. */
+    const only = everyone && filter && filter.memberId !== undefined ? filter.memberId : undefined;
+    const inView = (t) => only === undefined || (t.memberId ?? null) === only;
+    const shownDone = doneWeek.filter(inView);
+    const sorted = (key) => open.filter((t) => inView(t) && bucket(t, now) === key)
+      .sort((a, b) => new Date(whenOf(a) || 0) - new Date(whenOf(b) || 0));
+    const columns = GROUPS.map((g) => ({ ...g, items: sorted(g.key), when: fmtWhen }));
+    if (showDone) {
+      const finished = (t) => `Done ${new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short" }).format(new Date(t.completedAt))}`;
+      columns.push({ key: "done", label: "Done this week", when: finished, items: [...shownDone].sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)) });
+    }
+    const words = (id) => {
+      const said = [["overdue", "overdue"], ["today", "today"], ["week", "this week"], ["later", "later"], ["none", "no date"]]
+        .map(([k, label]) => [count(id, k), label]).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
+      return said.slice(0, 2).join(", ") || "All clear";
+    };
+    return (
+      <TaskColumns
+        columns={columns} everyone={everyone} pickedId={only}
+        people={people.map((p) => ({ ...p, words: words(p.id), late: count(p.id, "overdue") > 0, help: helpFor(p.id), noPhone: noPhone(p.id) }))}
+        onPick={(id) => setFilter({ group: filter?.group === "done" ? "done" : undefined, memberId: only === id ? undefined : id })}
+        doneCount={shownDone.length} showDone={showDone}
+        onShowDone={() => setFilter({ memberId: filter?.memberId, group: showDone ? undefined : "done" })}
+        viewerNoPhone={!everyone && noPhone(viewer?.id)}
+        plans={plans} onOpenPlan={onOpenPlan} onAdd={onAdd} onOpen={onOpen} onToggle={onToggle}
+      />
+    );
+  }
 
   return (
     <div style={{ display: "grid", gap: phone ? 14 : 18 }}>
