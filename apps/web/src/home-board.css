@@ -159,6 +159,10 @@ html .workspace:has(.home-board) .topbar {
 /* ---- wall view: everything scales with the screen ---- */
 .wall-view { position: fixed; inset: 0; z-index: 900; background: #d9e9f8; overflow: auto; padding: 2.4vh 2.2vw 3vh; display: flex; flex-direction: column; gap: 2vh; }
 .wall-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.wall-family {
+  flex: none; width: clamp(68px, 5.6vw, 150px); aspect-ratio: 1; object-fit: cover;
+  border-radius: 24%; box-shadow: 0 0 0 3px #fff;
+}
 .wall-head h1 { margin: 0; font-size: clamp(28px, 2.7vw, 60px); line-height: 1.1; font-weight: 700; }
 .wall-head p { margin: 4px 0 0; font-size: clamp(17px, 1.35vw, 30px); color: var(--hb-soft); }
 .wall-clock { margin-left: auto; font-size: clamp(48px, 5vw, 110px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }

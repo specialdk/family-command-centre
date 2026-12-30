@@ -326,6 +326,7 @@ export function WallView({ onExit, panel, ...board }) {
   const now = useNow();
   const [leaving, setLeaving] = useState(false);
   const [shopping, setShopping] = useState(false);     // the shopping list is open
+  const [picture, setPicture] = useState(true);        // the app icon is the family's own picture; hidden if it won't load
   useEffect(() => {
     if (!leaving) return undefined;
     const t = setTimeout(() => setLeaving(false), 6000);
@@ -361,6 +362,7 @@ export function WallView({ onExit, panel, ...board }) {
   return (
     <div className="wall-view">
       <header className="wall-head">
+        {picture && <img className="wall-family" src="/icon-512.png" alt="" onError={() => setPicture(false)} />}
         <div><h1>Family today</h1><p>{fmt(now, { weekday: "long", day: "numeric", month: "long" })}</p></div>
         <div className="wall-clock">{clock[0]}<small>{clock[1]}</small></div>
         {leaving && <button type="button" className="wall-leave" onClick={onExit}>Sign out of the panel</button>}
