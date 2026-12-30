@@ -19,7 +19,7 @@ export default function Meals({ api, viewer, members, items, onChange, sub, setS
   const left = (items || []).filter((i) => !i.checked && i.aisle !== "Check you have").length;
 
   return (
-    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
+    <div className="meals-page" style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div className="view-switch" style={{ display: "flex", width: "100%", maxWidth: 520 }}>
         {TABS.map(([k, label]) => (
           <button key={k} className={sub === k ? "selected" : ""} onClick={() => go(k)} style={{ flex: 1 }}>

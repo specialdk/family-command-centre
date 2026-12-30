@@ -1,0 +1,32 @@
+/* The recipe book on a computer (30 Dec 2026): the page stays still, with the
+   tabs, search and filters always in view, and only the recipes scroll. On the
+   Plan tab the dinners beside them scroll by themselves too, so a recipe can
+   be dragged onto any night. Same idea as the Calendar and Tasks pages.
+   166px is the top bar, the status line and the page's padding.
+   The !importants are because RecipeBook.jsx sets its layout inline. */
+.rb-cards { display: contents; }
+
+@media (min-width: 1101px) {
+  .page-body:has(.rb) { padding: 14px 32px 20px; }
+  .meals-page:has(.rb) { display: flex !important; flex-direction: column; height: max(480px, calc(100vh - 166px)); }
+  .meals-page:has(.rb) > .view-switch { flex: none; }
+  .rb { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch !important; }
+  .rb-side:empty { display: none !important; }
+  .rb-side { position: static !important; max-height: none !important; min-height: 0; overflow-y: auto; align-content: start; }
+  .rb-book { display: flex !important; flex-direction: column; gap: 14px !important; min-height: 0; }
+
+  .rb-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 18px !important; }
+  .rb-head > * { margin: 0 !important; }
+  .rb-head > .section-title { flex: none; gap: 10px; }
+  .rb-head > .rb-blurb { flex: 1 1 320px; }
+  .rb-head > .rb-find, .rb-head > .rb-find ~ * { flex: 1 1 100%; }
+  .rb-find input { min-height: 42px; padding: 0 14px !important; border: 1px solid #b9c8e0 !important; border-radius: 10px !important; background: #fff !important; }
+
+  .rb-cards {
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 14px;
+    overflow-y: auto; overscroll-behavior: contain; padding-right: 6px;
+  }
+  .rb-cards > section { flex: none; }
+  .rb-cards > section:first-child > div { margin-top: 0 !important; }
+  .rb-cards, .rb-side { scrollbar-width: thin; scrollbar-color: #9aa8c4 #edf1f8; }
+}

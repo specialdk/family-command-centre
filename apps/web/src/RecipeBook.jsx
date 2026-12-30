@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePhone } from "./PhoneHome.jsx";
+import "./recipe-book.css";
 import { useWeekPlan, WeekStrip, DaySheet, PlanButtons, CupboardCheck, dayName } from "./MealPlan.jsx";
 
 /* The family's recipe book. Each card: title, a line, quick facts, and a
@@ -73,6 +74,7 @@ export default function RecipeBook({ api, viewer, members, onShopping, plan, cho
   const [cupboard, setCupboard] = useState(false);
   const [note, setNote] = useState("");
   const listRef = useRef(null);
+  const cardsRef = useRef(null);    // on a computer only this part scrolls (recipe-book.css)
   /* A night waiting for a recipe: on a phone, go to the book to pick one. */
   const chooseFor = (d) => {
     setChoosing(d);
@@ -83,6 +85,7 @@ export default function RecipeBook({ api, viewer, members, onShopping, plan, cho
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
+  useEffect(() => { cardsRef.current?.scrollTo?.({ top: 0 }); }, [filter, q, mode]);
   const [openId, setOpenId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showNot, setShowNot] = useState(false);
@@ -159,8 +162,8 @@ export default function RecipeBook({ api, viewer, members, onShopping, plan, cho
   );
 
   return (
-    <div style={{ display: "grid", gap: phone ? 14 : 18, gridTemplateColumns: side ? "minmax(0, 1fr) 360px" : "minmax(0, 1fr)", alignItems: "start" }}>
-      <div style={side ? { gridColumn: 2, gridRow: 1, position: "sticky", top: 12, display: "grid", gap: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" } : { display: "grid", gap: phone ? 14 : 18 }}>
+    <div className="rb" style={{ display: "grid", gap: phone ? 14 : 18, gridTemplateColumns: side ? "minmax(0, 1fr) 360px" : "minmax(0, 1fr)", alignItems: "start" }}>
+      <div className="rb-side" style={side ? { gridColumn: 2, gridRow: 1, position: "sticky", top: 12, display: "grid", gap: 12, maxHeight: "calc(100vh - 24px)", overflowY: "auto" } : { display: "grid", gap: phone ? 14 : 18 }}>
       {showStrip && <WeekStrip plan={plan} vertical={side} choosing={choosing} onMakeList={() => setCupboard(true)} viewer={viewer} onOpen={setOpenId}
         onDay={(d, m) => {
           if (m) { setChoosing(null); setDayOpen({ day: d, meal: m }); }
@@ -175,16 +178,16 @@ export default function RecipeBook({ api, viewer, members, onShopping, plan, cho
       )}
       </div>
 
-      {showBook && (<div style={{ display: "grid", gap: phone ? 14 : 18, minWidth: 0, ...(side ? { gridColumn: 1, gridRow: 1 } : {}) }}>
-      <section className="agenda-card" ref={listRef}>
+      {showBook && (<div className="rb-book" style={{ display: "grid", gap: phone ? 14 : 18, minWidth: 0, ...(side ? { gridColumn: 1, gridRow: 1 } : {}) }}>
+      <section className="agenda-card rb-head" ref={listRef}>
         <div className="section-title">
           <h2>Recipes</h2>
           <span className="count-badge">{recipes?.length ?? "…"}</span>
         </div>
-        <p style={{ color: "var(--muted)", margin: "8px 0 12px", fontSize: 14, display: phone ? "none" : undefined }}>
+        <p className="rb-blurb" style={{ color: "var(--muted)", margin: "8px 0 12px", fontSize: 14, display: phone ? "none" : undefined }}>
           Give each one a 👍 or 👎. Favourites rise to the top, and anything the family doesn't want moves to "Not for us".
         </p>
-        <div style={{ display: "flex", gap: 8, flexWrap: phone ? "nowrap" : "wrap", alignItems: "center", ...(phone ? { flexDirection: "column", alignItems: "stretch", marginTop: 10 } : {}) }}>
+        <div className="rb-find" style={{ display: "flex", gap: 8, flexWrap: phone ? "nowrap" : "wrap", alignItems: "center", ...(phone ? { flexDirection: "column", alignItems: "stretch", marginTop: 10 } : {}) }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={phone ? "Search recipes" : "Search - e.g. chicken, pasta, quick"}
                  style={{ flex: phone ? "none" : "1 1 220px", minWidth: 0 }} />
           <div style={{ display: "flex", gap: 8, ...(phone ? { overflowX: "auto", paddingBottom: 4, margin: "0 -4px", padding: "0 4px 4px" } : { flexWrap: "wrap" }) }}>
@@ -217,6 +220,7 @@ export default function RecipeBook({ api, viewer, members, onShopping, plan, cho
         )}
       </section>
 
+      <div className="rb-cards" ref={cardsRef}>
       <section className="task-card">
         {recipes === null ? <p style={{ color: "var(--muted)", margin: 0 }}>Loading…</p>
           : keep.length ? <div style={grid}>{keep.map(card)}</div>
@@ -232,6 +236,7 @@ export default function RecipeBook({ api, viewer, members, onShopping, plan, cho
           {showNot && <div style={grid}>{notForUs.map(card)}</div>}
         </section>
       )}
+      </div>
       </div>)}
 
       {dayOpen && (
