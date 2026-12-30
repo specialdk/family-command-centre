@@ -48,7 +48,6 @@
   flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
   background: #fff; border: 1px solid var(--line); border-radius: 14px;
 }
-.tc-col.is-empty { flex: 0 0 122px; }
 .tc-col > header {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 12px 14px; border-bottom: 1px solid var(--line); background: #f7f9fd; font-weight: 600;

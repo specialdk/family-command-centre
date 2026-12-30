@@ -4,8 +4,8 @@ import "./task-columns.css";
 
 /* The Tasks page on a computer (30 Dec 2026): a board, one column per urgency.
    The page itself stays still - the summary and the column headings are always
-   in view, and each column scrolls by itself. A column with nothing in it goes
-   narrow and gives its room to the others.
+   in view, and each column scrolls by itself. The columns are always the same
+   width, even when one is empty (Duane: easier on the eyes).
 
    Tasks.jsx works out who and what is showing; this only lays it out. Phones
    and narrow windows keep the single list in Tasks.jsx. */
@@ -80,7 +80,7 @@ export default function TaskColumns({ columns, people, pickedId, onPick, doneCou
 
       <div className="tc-board">
         {columns.map((c) => (
-          <section key={c.key} className={`tc-col${c.items.length ? "" : " is-empty"}${c.key === "overdue" && c.items.length ? " is-late" : ""}`} aria-label={c.label}>
+          <section key={c.key} className={`tc-col${c.key === "overdue" && c.items.length ? " is-late" : ""}`} aria-label={c.label}>
             <header><h3>{c.label}</h3><span>{c.items.length}</span></header>
             {c.items.length
               ? <ul>{c.items.map((t) => <Card key={t.id} t={t} done={c.key === "done"} late={c.key === "overdue"} everyone={everyone} when={c.when(t)} onOpen={onOpen} onToggle={onToggle} />)}</ul>
