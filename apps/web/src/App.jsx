@@ -770,14 +770,15 @@ function ReadBy({ notice, members, viewer }) {
   );
 }
 
-/* The logo at the top of the menu. A copy of the app with its own
-   brands/<FAMILY_PROFILE>/brand-mark.png shows that picture; anywhere else
-   the request falls through to index.html, the image fails to load, and the
-   house stays. So Rhian's app is unchanged and needs no setting. */
+/* The logo at the top of the menu: this copy's own picture
+   (brands/<FAMILY_PROFILE>/brand-mark.png) if it has one, else the app icon,
+   which on Rhian's copy is the family cartoon. The phone Home does the same
+   (FamilyPhoto in PhoneHome.jsx). The house is only for when neither loads. */
 function BrandMark() {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span style={{ fontSize: 26 }}>🏡</span>;
-  return <img src="/brand-mark.png" alt="" onError={() => setFailed(true)} />;
+  const sources = ["/brand-mark.png", "/icon-192.png"];
+  const [i, setI] = useState(0);
+  if (i >= sources.length) return <span style={{ fontSize: 26 }}>🏡</span>;
+  return <img src={sources[i]} alt="" onError={() => setI(i + 1)} />;
 }
 
 const personColour = (m) => {
